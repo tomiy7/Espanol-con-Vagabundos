@@ -34,6 +34,10 @@ services:
       CORS_ORIGIN: "http://localhost:3000"
     volumes:
       - directus_uploads:/directus/uploads
+      
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+
   groupsdb:
     image: postgres:16
     
@@ -43,13 +47,27 @@ services:
       context: .
       dockerfile: Services/Groups/GroupsService.API/Dockerfile
 
+  notificationsdb:
+    image: postgres:16
+
+  mailpit:
+    image: axllent/mailpit:latest
+
+  notifications.api:
+    image: notifications.api
+    build:
+      context: .
+      dockerfile: Services/Notifications/NotificationsService.API/Dockerfile
+
 volumes:
   auth_data:
   courses_data:
   groups_data:
+  notifications_data:
   payments_data:
   directus_uploads:
-
+  rabbitmq_data:
+    
 networks:
   backend:
     driver: bridge

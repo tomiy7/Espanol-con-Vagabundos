@@ -15,6 +15,10 @@ public class Group : AggregateRoot
     // Pair i Group tip imaju po 3 nedeljna termina (npr. pon/sre/pet).
     public const int WeeklySlotCount = 3;
 
+    // Granice protiv besmislenih vrednosti (greska u unosu ili namerna zloupotreba).
+    public const int MaxFormationWindowDays = 90;
+    public static readonly TimeSpan MaxUnlockOffset = TimeSpan.FromDays(365);
+
     public Guid CourseId { get; private set; }
     public GroupType Type { get; private set; }
     public GroupStatus Status { get; private set; }
@@ -77,6 +81,9 @@ public class Group : AggregateRoot
         if (formationWindowDays <= 0)
             throw new GroupsDomainException("Formation window must be positive.");
 
+        if (formationWindowDays > MaxFormationWindowDays)
+            throw new GroupsDomainException($"Formation window cannot be longer than {MaxFormationWindowDays} days.");
+
         var group = CreateInternal(courseId, GroupType.Group, slotCount: WeeklySlotCount);
         group.FormationWindowEndsAt = DateTime.UtcNow.AddDays(formationWindowDays);
         return group;
@@ -105,7 +112,7 @@ public class Group : AggregateRoot
     public bool FormationWindowExpired =>
         FormationWindowEndsAt.HasValue && DateTime.UtcNow > FormationWindowEndsAt.Value;
 
-    public void AddMember(Guid enrollmentId)
+    public void AddMember(Guid enrollmentId, Guid userId)
     {
         if (Status is not (GroupStatus.Forming or GroupStatus.Ready))
             throw new GroupsDomainException($"Cannot join group in status {Status}.");
@@ -118,7 +125,7 @@ public class Group : AggregateRoot
 
         // Race condition (dva paralelna Join-a) resava Version concurrency token.
 
-        _members.Add(new GroupMember(enrollmentId, DateTime.UtcNow));
+        _members.Add(new GroupMember(enrollmentId, userId, DateTime.UtcNow));
         Version++;
         AddDomainEvent(new GroupMemberJoined(Id, enrollmentId));
 
@@ -200,6 +207,13 @@ public class Group : AggregateRoot
                 $"All {_slots.Count} weekly slot(s) must have a professor assigned before starting.");
 
         var startedAt = now ?? DateTime.UtcNow;
+
+        // Otkljucavanje moze da krene ranije (grupa je vec radila) ili kasnije, ali ne
+        // godinama daleko od starta.
+        if (unlockStartsAt.HasValue
+            && (unlockStartsAt.Value < startedAt - MaxUnlockOffset || unlockStartsAt.Value > startedAt + MaxUnlockOffset))
+            throw new GroupsDomainException("Lesson unlock date must be within a year of the group start.");
+
         Status = GroupStatus.Active;
         StartedAt = startedAt;
         UnlockStartsAt = unlockStartsAt ?? startedAt;
@@ -214,10 +228,12 @@ public class Group : AggregateRoot
         if (Status is not (GroupStatus.Forming or GroupStatus.Ready))
             throw new GroupsDomainException($"Only a forming or ready group can be dissolved (status: {Status}).");
 
+        // Dogadjaj pamti ko je bio u grupi (posle Clear() to vise ne pise nigde).
+        var formerMembers = _members.Select(m => new MemberRef(m.EnrollmentId, m.UserId)).ToList();
         _members.Clear();
         Version++;
         Status = GroupStatus.Dissolved;
-        AddDomainEvent(new GroupDissolved(Id));
+        AddDomainEvent(new GroupDissolved(Id, formerMembers));
     }
 
     // Zatvaranje grupe. Poziva se (1) automatski kad svi clanovi koji nisu otkazali

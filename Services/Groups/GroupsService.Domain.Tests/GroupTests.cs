@@ -12,7 +12,7 @@ public class GroupTests
     {
         var g = Group.CreateGroup(Guid.NewGuid(), 7);
         for (var i = 0; i < members; i++)
-            g.AddMember(Guid.NewGuid());
+            g.AddMember(Guid.NewGuid(), Guid.NewGuid());
 
         var days = new[] { DayOfWeek.Monday, DayOfWeek.Wednesday, DayOfWeek.Friday };
         for (var i = 0; i < Group.WeeklySlotCount; i++)
@@ -57,7 +57,7 @@ public class GroupTests
         var before = g.Version;
         var enrollmentId = Guid.NewGuid();
 
-        g.AddMember(enrollmentId);
+        g.AddMember(enrollmentId, Guid.NewGuid());
         g.RemoveMember(enrollmentId);
 
         Assert.Equal(before + 2, g.Version);
@@ -68,7 +68,7 @@ public class GroupTests
     {
         var g = GroupWithSlots(0);
         var enrollmentId = Guid.NewGuid();
-        g.AddMember(enrollmentId);
+        g.AddMember(enrollmentId, Guid.NewGuid());
         var before = g.Version;
 
         g.RecordMemberCompleted(enrollmentId);
@@ -82,7 +82,7 @@ public class GroupTests
     {
         var g = Group.CreateGroup(Guid.NewGuid(), 7);
         var ids = new[] { Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid() };
-        foreach (var id in ids) g.AddMember(id);
+        foreach (var id in ids) g.AddMember(id, Guid.NewGuid());
         Assert.Equal(GroupStatus.Ready, g.Status);
 
         g.RemoveMember(ids[0]);
@@ -94,7 +94,7 @@ public class GroupTests
     public void Dissolve_clears_members_and_only_works_before_start()
     {
         var pair = Group.CreatePair(Guid.NewGuid());
-        pair.AddMember(Guid.NewGuid());
+        pair.AddMember(Guid.NewGuid(), Guid.NewGuid());
         pair.Dissolve();
 
         Assert.Equal(GroupStatus.Dissolved, pair.Status);
@@ -127,5 +127,41 @@ public class GroupTests
 
         g.AssignProfessorToSlot(0, DayOfWeek.Monday, new TimeOnly(18, 0), prof);
         g.AssignProfessorToSlot(0, DayOfWeek.Monday, new TimeOnly(18, 0), prof);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(Group.MaxFormationWindowDays + 1)]
+    [InlineData(int.MaxValue)]
+    public void Formation_window_must_be_reasonable(int days)
+    {
+        Assert.Throws<GroupsDomainException>(() => Group.CreateGroup(Guid.NewGuid(), days));
+    }
+
+    [Fact]
+    public void A_day_of_week_that_does_not_exist_is_rejected()
+    {
+        var g = Group.CreateGroup(Guid.NewGuid(), 7);
+        Assert.Throws<GroupsDomainException>(() =>
+            g.AssignProfessorToSlot(0, (DayOfWeek)9, new TimeOnly(18, 0), Guid.NewGuid()));
+    }
+
+    [Theory]
+    [InlineData(-366)]
+    [InlineData(366)]
+    public void Unlock_date_far_from_the_start_is_rejected(int days)
+    {
+        var g = GroupWithSlots(3);
+        Assert.Throws<GroupsDomainException>(() => g.Start(unlockStartsAt: Now.AddDays(days), now: Now));
+        Assert.Equal(GroupStatus.Ready, g.Status);
+    }
+
+    [Fact]
+    public void Unlock_date_within_a_year_is_accepted()
+    {
+        var g = GroupWithSlots(3);
+        g.Start(unlockStartsAt: Now.AddDays(-30), now: Now);
+        Assert.Equal(Now.AddDays(-30), g.UnlockStartsAt);
     }
 }
