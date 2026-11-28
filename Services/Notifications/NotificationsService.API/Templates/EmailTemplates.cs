@@ -28,6 +28,8 @@ public interface IEmailTemplates
     EmailMessage EnrollmentUnfrozen(string? name, string? course);
     EmailMessage EnrollmentCancelled(string? name, string? course);
     EmailMessage EnrollmentCompleted(string? name, string? course);
+    EmailMessage EmailConfirmation(string? name, string link, DateTime expiresAtUtc);
+    EmailMessage PasswordReset(string? name, string link, DateTime expiresAtUtc);
 }
 
 public static class EmailTemplatesFactory

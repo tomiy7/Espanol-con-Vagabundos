@@ -21,6 +21,17 @@ public class RefreshTokenRepository : IRefreshTokenRepository
     public async Task AddAsync(RefreshToken refreshToken) =>
         await _dbContext.RefreshTokens.AddAsync(refreshToken);
 
+    public async Task RevokeAllForUserAsync(Guid userId)
+    {
+        var now = DateTime.UtcNow;
+        var active = await _dbContext.RefreshTokens
+            .Where(x => x.UserId == userId && x.RevokedAt == null)
+            .ToListAsync();
+
+        foreach (var token in active)
+            token.RevokedAt = now;
+    }
+
     public async Task SaveChangesAsync() =>
         await _dbContext.SaveChangesAsync();
 }
