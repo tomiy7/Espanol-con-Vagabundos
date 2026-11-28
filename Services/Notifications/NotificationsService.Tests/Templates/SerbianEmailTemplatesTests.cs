@@ -33,6 +33,8 @@ public class SerbianEmailTemplatesTests
             data.Add("unfrozen" + suffix, Templates.EnrollmentUnfrozen(name, course));
             data.Add("cancelled" + suffix, Templates.EnrollmentCancelled(name, course));
             data.Add("completed" + suffix, Templates.EnrollmentCompleted(name, course));
+            data.Add("email confirmation" + suffix, Templates.EmailConfirmation(name, "http://front/verify-email?token=abc", at));
+            data.Add("password reset" + suffix, Templates.PasswordReset(name, "http://front/reset-password?token=abc", at));
         }
         return data;
     }

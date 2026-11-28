@@ -1,0 +1,32 @@
+# Lokalna podesavanja samo za ovaj racunar (nije u git-u).
+# Ucitava se preko COMPOSE_FILE u .env.
+#
+# Directus sadrzaj na ovom racunaru je u volumenu "espanol_courses_data",
+# a zajednicki docker-compose koristi "courses_data". Ovim coursesdb ostaje
+# na postojecem volumenu, pa se nista ne gubi.
+services:
+  coursesdb:
+    volumes:
+      - espanol_courses_data:/var/lib/postgresql/data
+
+  # Payments jos nije u docker-compose.override.yml (partner), pa je ovde lokalno.
+  # Port 5004 = NEXT_PUBLIC_PAYMENTS_URL u frontend/.env.local.
+  payments.api:
+    image: payments.api
+    build:
+      context: .
+      dockerfile: Services/Payments/PaymentsService.API/Dockerfile
+    ports:
+      - "5004:8080"
+    environment:
+      - ConnectionStrings__Default=Host=paymentsdb;Port=5432;Database=paymentsdb;Username=postgres;Password=${DB_PASSWORD}
+      - Jwt__Secret=${JWT_SECRET}
+      - ASPNETCORE_ENVIRONMENT=Development
+    depends_on:
+      - paymentsdb
+    networks:
+      - backend
+
+volumes:
+  espanol_courses_data:
+    external: true
