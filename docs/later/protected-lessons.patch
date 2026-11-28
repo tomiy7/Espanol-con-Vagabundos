@@ -1,0 +1,590 @@
+diff --git a/frontend/app/api/lessons/[lessonId]/route.ts b/frontend/app/api/lessons/[lessonId]/route.ts
+new file mode 100644
+index 0000000..f885638
+--- /dev/null
++++ b/frontend/app/api/lessons/[lessonId]/route.ts
+@@ -0,0 +1,135 @@
++// Zasticen sadrzaj lekcije (snimak + sekcije). Radi samo na serveru:
++// 1. procita lekciju iz Directus-a serverskim tokenom (javno se sadrzaj ne vidi),
++// 2. pita Groups da li korisnik ima pristup kursu i koliko lekcija je otkljucano,
++// 3. osoblje (profesor/admin, provereno preko Auth /auth/me) vidi sve.
++// Odgovori: 401 (nije prijavljen), 403 { error: "NO_ACCESS" | "LESSON_LOCKED" }, 404, 200 { recordingUrl, sections }.
++
++import { NextResponse } from "next/server";
++import { directusServerFetch, isDirectusServerConfigured } from "../../../../src/lib/server/directus";
++
++const GROUPS_URL = process.env.GROUPS_INTERNAL_URL || process.env.NEXT_PUBLIC_GROUPS_URL;
++const AUTH_URL = process.env.AUTH_INTERNAL_URL || process.env.NEXT_PUBLIC_AUTH_URL;
++
++type DirectusLesson = {
++    id: string | number;
++    course_id: string | number | { id: string | number };
++    order: number;
++    recording_url: string | null;
++    is_visible: boolean;
++    is_published: boolean;
++};
++
++type Access = { hasAccess: boolean; unlockedLessons: number };
++
++function idOf(value: DirectusLesson["course_id"]) {
++    return typeof value === "object" && value !== null ? String(value.id) : String(value);
++}
++
++function json(status: number, body: unknown) {
++    return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
++}
++
++async function directus<T>(path: string): Promise<T | null> {
++    const response = await directusServerFetch(path);
++
++    if (!response.ok) return null;
++
++    const body = (await response.json()) as { data?: T };
++    return body.data ?? null;
++}
++
++async function getAccess(courseId: string, authorization: string): Promise<Access | "unauthorized"> {
++    const response = await fetch(
++        `${GROUPS_URL}/enrollments/access?courseId=${encodeURIComponent(courseId)}`,
++        { headers: { Authorization: authorization }, cache: "no-store" }
++    );
++
++    if (response.status === 401) return "unauthorized";
++    if (!response.ok) throw new Error(`Groups access ${response.status}`);
++
++    return (await response.json()) as Access;
++}
++
++async function isStaff(authorization: string) {
++    const response = await fetch(`${AUTH_URL}/auth/me`, {
++        headers: { Authorization: authorization },
++        cache: "no-store",
++    });
++
++    if (!response.ok) return false;
++
++    const me = (await response.json()) as { role?: string };
++    return me.role === "admin" || me.role === "professor";
++}
++
++export async function GET(request: Request, ctx: { params: Promise<{ lessonId: string }> }) {
++    const { lessonId } = await ctx.params;
++    const authorization = request.headers.get("authorization");
++
++    if (!isDirectusServerConfigured() || !GROUPS_URL || !AUTH_URL) {
++        console.error("[lessons] Nedostaje podesavanje (DIRECTUS_SERVER_TOKEN ili adrese servisa).");
++        return json(500, { error: "CONFIG", message: "Lekcije trenutno nisu dostupne." });
++    }
++
++    if (!authorization?.startsWith("Bearer ")) {
++        return json(401, { error: "UNAUTHORIZED", message: "Potrebno je da se prijaviš." });
++    }
++
++    try {
++        const lesson = await directus<DirectusLesson>(
++            `/items/lessons/${encodeURIComponent(lessonId)}?fields=id,course_id,order,recording_url,is_visible,is_published`
++        );
++
++        if (!lesson || !lesson.is_visible || !lesson.is_published) {
++            return json(404, { error: "NOT_FOUND", message: "Lekcija ne postoji." });
++        }
++
++        const courseId = idOf(lesson.course_id);
++        const access = await getAccess(courseId, authorization);
++
++        if (access === "unauthorized") {
++            return json(401, { error: "UNAUTHORIZED", message: "Potrebno je da se prijaviš." });
++        }
++
++        let allowed = false;
++
++        if (access.hasAccess) {
++            // Redni broj lekcije medju vidljivim lekcijama kursa (1, 2, 3...).
++            const params = new URLSearchParams({
++                "filter[course_id][_eq]": courseId,
++                "filter[is_visible][_eq]": "true",
++                "filter[is_published][_eq]": "true",
++                fields: "id",
++                sort: "order",
++                limit: "-1",
++            });
++            const lessons = (await directus<{ id: string | number }[]>(`/items/lessons?${params}`)) ?? [];
++            const position = lessons.findIndex((item) => String(item.id) === String(lesson.id)) + 1;
++
++            allowed = position > 0 && position <= access.unlockedLessons;
++        }
++
++        if (!allowed && !(await isStaff(authorization))) {
++            return access.hasAccess
++                ? json(403, {
++                      error: "LESSON_LOCKED",
++                      message: "Ova lekcija još nije otključana.",
++                      unlockedLessons: access.unlockedLessons,
++                  })
++                : json(403, { error: "NO_ACCESS", message: "Nemaš pristup ovom kursu." });
++        }
++
++        const sectionParams = new URLSearchParams({
++            "filter[lesson_id][_eq]": String(lesson.id),
++            fields: "id,lesson_id,title,content,order",
++            sort: "order",
++            limit: "-1",
++        });
++        const sections = (await directus<unknown[]>(`/items/sections?${sectionParams}`)) ?? [];
++
++        return json(200, { recordingUrl: lesson.recording_url, sections });
++    } catch (error) {
++        console.error("[lessons] Greska pri ucitavanju lekcije", error);
++        return json(502, { error: "UPSTREAM", message: "Lekcija trenutno nije dostupna. Pokušaj ponovo." });
++    }
++}
+diff --git a/frontend/app/api/sections/route.ts b/frontend/app/api/sections/route.ts
+new file mode 100644
+index 0000000..bcee95e
+--- /dev/null
++++ b/frontend/app/api/sections/route.ts
+@@ -0,0 +1,41 @@
++// Id-jevi sekcija po lekcijama (bez sadrzaja), za racunanje progresa na stranici kursa i lekcije.
++// GET /api/sections?lessonIds=1,2,3 -> { data: [{ id, lesson_id }] }
++
++import { NextResponse } from "next/server";
++import { directusServerFetch } from "../../../src/lib/server/directus";
++
++const ID_RE = /^[\w-]{1,64}$/;
++
++export async function GET(request: Request) {
++    const lessonIds = (new URL(request.url).searchParams.get("lessonIds") ?? "")
++        .split(",")
++        .map((id) => id.trim())
++        .filter(Boolean);
++
++    if (lessonIds.length === 0) {
++        return NextResponse.json({ data: [] });
++    }
++
++    if (lessonIds.length > 300 || !lessonIds.every((id) => ID_RE.test(id))) {
++        return NextResponse.json({ error: "BAD_REQUEST" }, { status: 400 });
++    }
++
++    const params = new URLSearchParams({
++        "filter[lesson_id][_in]": lessonIds.join(","),
++        fields: "id,lesson_id",
++        limit: "-1",
++    });
++
++    try {
++        const response = await directusServerFetch(`/items/sections?${params}`);
++
++        if (!response.ok) {
++            return NextResponse.json({ error: "UPSTREAM" }, { status: 502 });
++        }
++
++        const body = (await response.json()) as { data?: unknown[] };
++        return NextResponse.json({ data: body.data ?? [] });
++    } catch {
++        return NextResponse.json({ error: "UPSTREAM" }, { status: 502 });
++    }
++}
+diff --git a/frontend/app/courses/[id]/CourseLessonsList.tsx b/frontend/app/courses/[id]/CourseLessonsList.tsx
+index 5e5d3ed..613654b 100644
+--- a/frontend/app/courses/[id]/CourseLessonsList.tsx
++++ b/frontend/app/courses/[id]/CourseLessonsList.tsx
+@@ -70,15 +70,9 @@ export default function CourseLessonsList({
+             setSectionsLoading(true);
+ 
+             try {
+-                const params = new URLSearchParams({
+-                    "filter[lesson_id][_in]": lessonIdsKey,
+-                    fields: "id,lesson_id",
+-                    limit: "-1",
+-                });
+-
+-                const response = await fetch(
+-                    `${process.env.NEXT_PUBLIC_DIRECTUS_URL}/items/sections?${params}`
+-                );
++                const params = new URLSearchParams({ lessonIds: lessonIdsKey });
++
++                const response = await fetch(`/api/sections?${params}`);
+ 
+                 if (!response.ok) {
+                     throw new Error("Failed to load sections");
+diff --git a/frontend/app/courses/[id]/lessons/[lessonId]/LessonAccordion.tsx b/frontend/app/courses/[id]/lessons/[lessonId]/LessonAccordion.tsx
+index b4973bc..c728c23 100644
+--- a/frontend/app/courses/[id]/lessons/[lessonId]/LessonAccordion.tsx
++++ b/frontend/app/courses/[id]/lessons/[lessonId]/LessonAccordion.tsx
+@@ -2,8 +2,10 @@
+ "use client";
+ 
+ import { useEffect, useMemo, useState } from "react";
++import Link from "next/link";
+ import { useRouter } from "next/navigation";
+ import type { Lesson } from "./page";
++import { getAccessToken } from "../../../../../src/lib/auth/tokens";
+ import {
+     useLessonProgress,
+     type LessonSectionsMap,
+@@ -32,6 +34,9 @@ type Section = {
+     order: number;
+ };
+ 
++// Stanje sadrzaja otvorene lekcije (sadrzaj stize sa /api/lessons/[id], samo uz pristup).
++type ContentState = "loading" | "ready" | "login" | "no_access" | "locked" | "error";
++
+ function getLessonId(value: Section["lesson_id"]): string {
+     if (typeof value === "object" && value !== null) return String(value.id);
+     return String(value);
+@@ -166,6 +171,53 @@ function ProgressBar({ percentage }: { percentage: number }) {
+     );
+ }
+ 
++function LockedContent({ state, courseId }: { state: ContentState; courseId: string }) {
++    if (state === "loading" || state === "ready") {
++        return <p className="py-4 text-sm text-zinc-500">Učitavanje sadržaja...</p>;
++    }
++
++    const content: Record<Exclude<ContentState, "loading" | "ready">, { title: string; text: string; href?: string; cta?: string }> = {
++        login: {
++            title: "Prijavi se da vidiš lekciju",
++            text: "Lekcije su dostupne polaznicima kursa.",
++            href: "/login",
++            cta: "Prijavi se",
++        },
++        no_access: {
++            title: "Lekcija je dostupna polaznicima kursa",
++            text: "Kad se upišeš i tvoja grupa počne, lekcije će se otvarati ovde.",
++            href: `/courses/${courseId}`,
++            cta: "Pogledaj kurs",
++        },
++        locked: {
++            title: "Lekcija još nije otključana",
++            text: "Lekcije se otključavaju postepeno, po tri nedeljno od početka tvoje grupe.",
++        },
++        error: {
++            title: "Sadržaj nije učitan",
++            text: "Pokušaj ponovo za nekoliko trenutaka.",
++        },
++    };
++
++    const item = content[state];
++
++    return (
++        <div className="flex flex-col items-center rounded-xl border border-dashed border-purple-300 bg-purple-50 px-6 py-10 text-center">
++            <span className="mb-3 text-3xl" aria-hidden="true">🔒</span>
++            <p className="font-semibold text-zinc-900">{item.title}</p>
++            <p className="mt-2 max-w-md text-sm text-zinc-600">{item.text}</p>
++            {item.href && item.cta && (
++                <Link
++                    href={item.href}
++                    className="mt-5 rounded-full bg-purple-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-purple-700"
++                >
++                    {item.cta}
++                </Link>
++            )}
++        </div>
++    );
++}
++
+ export default function LessonAccordion({
+                                             lessons,
+                                             courseId,
+@@ -180,6 +232,8 @@ export default function LessonAccordion({
+     const [lessonSections, setLessonSections] = useState<LessonSectionsMap>({});
+     const [loading, setLoading] = useState(true);
+     const [error, setError] = useState(false);
++    const [contentState, setContentState] = useState<ContentState>("loading");
++    const [recordingUrl, setRecordingUrl] = useState<string | null>(null);
+ 
+     const lessonIdsKey = useMemo(
+         () => lessons.map((lesson) => lesson.id).sort().join(","),
+@@ -194,15 +248,14 @@ export default function LessonAccordion({
+         markSectionIncomplete,
+     } = useLessonProgress(courseId, lessonSections);
+ 
+-    // Ucitavamo sekcije svih lekcija da bismo mogli da izracunamo i progres kursa.
+-    // Sadrzaj sekcija prikazujemo samo za trenutno otvorenu lekciju.
++    // Javno ucitavamo samo id-jeve sekcija svih lekcija, da bismo izracunali progres kursa.
++    // Sadrzaj otvorene lekcije stize iz zasticenog /api/lessons/[id] (efekat ispod).
+     useEffect(() => {
+         let cancelled = false;
+ 
+         async function loadSections() {
+             setLoading(true);
+             setError(false);
+-            setSections([]);
+ 
+             if (!lessonIdsKey) {
+                 setLessonSections({});
+@@ -211,14 +264,9 @@ export default function LessonAccordion({
+             }
+ 
+             try {
+-                const query = new URLSearchParams({
+-                    "filter[lesson_id][_in]": lessonIdsKey,
+-                    sort: "order",
+-                });
++                const query = new URLSearchParams({ lessonIds: lessonIdsKey });
+ 
+-                const response = await fetch(
+-                    `${process.env.NEXT_PUBLIC_DIRECTUS_URL}/items/sections?${query}`
+-                );
++                const response = await fetch(`/api/sections?${query}`);
+ 
+                 if (!response.ok) throw new Error("Failed to load sections");
+ 
+@@ -237,11 +285,6 @@ export default function LessonAccordion({
+ 
+                 if (!cancelled) {
+                     setLessonSections(nextMap);
+-                    setSections(
+-                        allSections
+-                            .filter((section) => getLessonId(section.lesson_id) === currentLessonId)
+-                            .sort((a, b) => a.order - b.order)
+-                    );
+                 }
+             } catch {
+                 if (!cancelled) {
+@@ -260,7 +303,53 @@ export default function LessonAccordion({
+         return () => {
+             cancelled = true;
+         };
+-    }, [currentLessonId, lessonIdsKey, lessons]);
++    }, [lessonIdsKey, lessons]);
++
++    useEffect(() => {
++        let cancelled = false;
++
++        async function loadContent() {
++            const token = getAccessToken();
++
++            if (!token) {
++                setContentState("login");
++                return;
++            }
++
++            setContentState("loading");
++
++            try {
++                const response = await fetch(`/api/lessons/${encodeURIComponent(currentLessonId)}`, {
++                    headers: { Authorization: `Bearer ${token}` },
++                    cache: "no-store",
++                });
++                const body = (await response.json().catch(() => null)) as {
++                    error?: string;
++                    recordingUrl?: string | null;
++                    sections?: Section[];
++                } | null;
++
++                if (cancelled) return;
++
++                if (response.status === 401) return setContentState("login");
++                if (body?.error === "NO_ACCESS") return setContentState("no_access");
++                if (body?.error === "LESSON_LOCKED") return setContentState("locked");
++                if (!response.ok || !body) return setContentState("error");
++
++                setRecordingUrl(body.recordingUrl ?? null);
++                setSections([...(body.sections ?? [])].sort((a, b) => a.order - b.order));
++                setContentState("ready");
++            } catch {
++                if (!cancelled) setContentState("error");
++            }
++        }
++
++        void loadContent();
++
++        return () => {
++            cancelled = true;
++        };
++    }, [currentLessonId]);
+ 
+     function selectLesson(lesson: Lesson) {
+         if (lesson.id !== currentLessonId) {
+@@ -284,8 +373,9 @@ export default function LessonAccordion({
+                     percentage: 0,
+                 };
+                 const isCompleted = progress.totalCount > 0 && progress.percentage === 100;
+-                const embedUrl = lesson.recording_url
+-                    ? getYouTubeEmbedUrl(lesson.recording_url)
++                const lessonRecordingUrl = isOpen && contentState === "ready" ? recordingUrl : null;
++                const embedUrl = lessonRecordingUrl
++                    ? getYouTubeEmbedUrl(lessonRecordingUrl)
+                     : null;
+ 
+                 return (
+@@ -330,9 +420,15 @@ export default function LessonAccordion({
+                             </span>
+                         </button>
+ 
+-                        {isOpen && (
++                        {isOpen && contentState !== "ready" && (
++                            <div className="border-t border-zinc-100 p-4 sm:p-6">
++                                <LockedContent state={contentState} courseId={courseId} />
++                            </div>
++                        )}
++
++                        {isOpen && contentState === "ready" && (
+                             <div className="border-t border-zinc-100 p-4 sm:p-6">
+-                                {lesson.recording_url ? (
++                                {lessonRecordingUrl ? (
+                                     embedUrl ? (
+                                         <div className="mb-6 aspect-video overflow-hidden rounded-xl bg-black">
+                                             <iframe
+@@ -346,7 +442,7 @@ export default function LessonAccordion({
+                                         </div>
+                                     ) : (
+                                         <a
+-                                            href={lesson.recording_url}
++                                            href={lessonRecordingUrl}
+                                             target="_blank"
+                                             rel="noopener noreferrer"
+                                             className="mb-6 inline-block text-purple-700 underline"
+@@ -381,19 +477,13 @@ export default function LessonAccordion({
+                                     </p>
+                                 </div>
+ 
+-                                {loading && (
+-                                    <p className="py-4 text-sm text-zinc-500">
+-                                        Učitavanje sadržaja...
+-                                    </p>
+-                                )}
+-
+                                 {error && (
+-                                    <p className="py-4 text-sm text-red-600">
+-                                        Sadržaj nije učitan. Pokušaj ponovo.
++                                    <p className="pb-4 text-sm text-amber-700">
++                                        Progres kursa trenutno nije moguće izračunati.
+                                     </p>
+                                 )}
+ 
+-                                {!loading && !error && (
++                                {(
+                                     <div className="flex flex-col gap-5 text-zinc-700">
+                                         {sections.map((section) => {
+                                             const isSectionCompleted = completedSectionIds.includes(String(section.id));
+diff --git a/frontend/app/courses/[id]/lessons/[lessonId]/layout.tsx b/frontend/app/courses/[id]/lessons/[lessonId]/layout.tsx
+index c834a9c..a7face4 100644
+--- a/frontend/app/courses/[id]/lessons/[lessonId]/layout.tsx
++++ b/frontend/app/courses/[id]/lessons/[lessonId]/layout.tsx
+@@ -1,3 +1,4 @@
++import { directusServerFetch } from "../../../../../src/lib/server/directus";
+ import type { Metadata } from "next";
+ import type { ReactNode } from "react";
+ 
+@@ -10,10 +11,7 @@ export async function generateMetadata({
+     const { lessonId } = await params;
+ 
+     try {
+-        const res = await fetch(
+-            `${process.env.NEXT_PUBLIC_DIRECTUS_URL}/items/lessons/${lessonId}?fields=title`,
+-            { cache: "no-store" }
+-        );
++        const res = await directusServerFetch(`/items/lessons/${lessonId}?fields=title`);
+ 
+         if (!res.ok) {
+             return { title: "Lekcija" };
+diff --git a/frontend/app/courses/[id]/lessons/[lessonId]/page.tsx b/frontend/app/courses/[id]/lessons/[lessonId]/page.tsx
+index eb309a5..4631f02 100644
+--- a/frontend/app/courses/[id]/lessons/[lessonId]/page.tsx
++++ b/frontend/app/courses/[id]/lessons/[lessonId]/page.tsx
+@@ -1,3 +1,4 @@
++import { directusServerFetch } from "../../../../../src/lib/server/directus";
+ 
+ import { notFound } from "next/navigation";
+ import LessonAccordion from "./LessonAccordion";
+@@ -6,17 +7,15 @@ export type Lesson = {
+     id: string;
+     title: string;
+     order: number;
+-    recording_url: string | null;
++    /** Samo preko zasticenog /api/lessons/[id], javno se ne cita. */
++    recording_url?: string | null;
+     course_id: string;
+     is_visible: boolean;
+     is_published: boolean;
+ };
+ 
+ async function getLesson(id: string): Promise<Lesson | null> {
+-    const res = await fetch(
+-        `${process.env.NEXT_PUBLIC_DIRECTUS_URL}/items/lessons/${id}`,
+-        { cache: "no-store" }
+-    );
++    const res = await directusServerFetch(`/items/lessons/${id}?fields=id,title,order,course_id,is_visible,is_published`);
+ 
+     if (!res.ok) return null;
+ 
+@@ -29,13 +28,12 @@ async function getLessons(courseId: string): Promise<Lesson[]> {
+         "filter[course_id][_eq]": courseId,
+         "filter[is_visible][_eq]": "true",
+         "filter[is_published][_eq]": "true",
++        fields: "id,title,order,course_id,is_visible,is_published",
+         sort: "order",
++        limit: "-1",
+     });
+ 
+-    const res = await fetch(
+-        `${process.env.NEXT_PUBLIC_DIRECTUS_URL}/items/lessons?${params}`,
+-        { cache: "no-store" }
+-    );
++    const res = await directusServerFetch(`/items/lessons?${params}`);
+ 
+     if (!res.ok) return [];
+ 
+diff --git a/frontend/app/courses/[id]/page.tsx b/frontend/app/courses/[id]/page.tsx
+index ebf3c7b..0cd6b4d 100644
+--- a/frontend/app/courses/[id]/page.tsx
++++ b/frontend/app/courses/[id]/page.tsx
+@@ -1,3 +1,4 @@
++import { directusServerFetch } from "../../../src/lib/server/directus";
+ 
+ import Link from "next/link";
+ import CourseLessonsList from "./CourseLessonsList";
+@@ -27,7 +28,6 @@ export type Lesson = {
+     id: string;
+     title: string;
+     order: number;
+-    recording_url: string;
+ };
+ 
+ type Course = {
+@@ -61,16 +61,12 @@ async function getLessons(courseId: string): Promise<Lesson[]> {
+         "filter[course_id][_eq]": courseId,
+         "filter[is_visible][_eq]": "true",
+         "filter[is_published][_eq]": "true",
++        fields: "id,title,order",
+         sort: "order",
+         limit: "-1",
+     });
+ 
+-    const res = await fetch(
+-        `${process.env.NEXT_PUBLIC_DIRECTUS_URL}/items/lessons?${params}`,
+-        {
+-            cache: "no-store",
+-        }
+-    );
++    const res = await directusServerFetch(`/items/lessons?${params}`);
+ 
+     if (!res.ok) {
+         return [];
+diff --git a/frontend/src/lib/server/directus.ts b/frontend/src/lib/server/directus.ts
+new file mode 100644
+index 0000000..cba398b
+--- /dev/null
++++ b/frontend/src/lib/server/directus.ts
+@@ -0,0 +1,17 @@
++// Citanje lekcija i sekcija iz Directus-a SAMO na serveru, serverskim tokenom.
++// Javni (Public) pristup kolekcijama lessons i sections je u Directus-u ugasen,
++// pa ih browser ne moze citati direktno. Ne uvoziti ovaj fajl u "use client" komponente.
++
++const DIRECTUS_URL = process.env.DIRECTUS_INTERNAL_URL || process.env.NEXT_PUBLIC_DIRECTUS_URL || "";
++const DIRECTUS_TOKEN = process.env.DIRECTUS_SERVER_TOKEN;
++
++export function directusServerFetch(path: string) {
++    return fetch(`${DIRECTUS_URL}${path}`, {
++        headers: DIRECTUS_TOKEN ? { Authorization: `Bearer ${DIRECTUS_TOKEN}` } : undefined,
++        cache: "no-store",
++    });
++}
++
++export function isDirectusServerConfigured() {
++    return Boolean(DIRECTUS_URL && DIRECTUS_TOKEN);
++}

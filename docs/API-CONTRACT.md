@@ -61,8 +61,17 @@ Nova uloga ulazi u token pri sledećoj prijavi ili `POST /auth/refresh` (refresh
 ### 🔧 `GET /auth/admin/users/{userId}` sada [Admin, Professor] (izmenjeno sa frontend strane, molim pregled)
 Profesorski panel (`/professor/groups/{id}`) čita ime, telefon i mejl polaznika svoje grupe. Lista svih korisnika (`GET /auth/admin/users`) ostaje samo za admina.
 
-### ⚠️ Groups → Auth poziv za imena članova (za partnera)
-`AuthServiceUserDirectory` zove `{AuthService:BaseUrl}/admin/users/{id}`, a u `docker-compose.override.yml` je `AuthService__BaseUrl=http://auth.api:8080` (fali `/auth`), i `AuthService__ServiceAdminToken` nije postavljen. Zato `fullName` u `GET /groups/{id}` lokalno uvek stiže `null`. Frontend zato ime i kontakt čita direktno iz Auth-a.
+### ✅ Servisni ključ umesto admin JWT-a (ROADMAP stavka 2, privremeno rešenje — molim pregled)
+Groups i Notifications čitaju korisnike iz Auth-a sa `AUTH_SERVICE_ADMIN_TOKEN`. Umesto admin JWT-a koji ističe za 30 min,
+to je sada **stalni tajni ključ** (min. 32 znaka, npr. `openssl rand -base64 36`) koji i Auth zna:
+- `ServiceApiKeyMiddleware` u Auth-u: `Authorization: Bearer <ključ>` dobija ulogu admina **samo za `GET /auth/admin/users` i `GET /auth/admin/users/{id}`**. Sve ostalo (PATCH, `/auth/me`…) i dalje traži pravi JWT.
+- Groups i Notifications se ne menjaju.
+- **Dodati u `docker-compose.override.yml` kod `auth.api`:** `- ServiceAuth__ApiKey=${AUTH_SERVICE_ADMIN_TOKEN:-}` (lokalno je to za sada u gitignored `docker-compose.local.yml`).
+- U produkciji ključ ide u tajne servera, ne u git.
+
+### ⚠️ Lokalni docker (za partnera)
+- `payments.api` i dalje nema podešavanja u `docker-compose.override.yml` (pada sa „Jwt:Secret nije postavljen”). Lokalno je dodat u `docker-compose.local.yml`: port `5004:8080`, `ConnectionStrings__Default` (paymentsdb), `Jwt__Secret`.
+- `notifications.api` je zauzeo port **5004**, koji frontend koristi za Payments. Lokalno: `NOTIFICATIONS_API_PORT=5006` u `.env`. Predlog: podrazumevani port za notifications promeniti na 5006.
 
 ---
 

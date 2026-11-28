@@ -1,7 +1,6 @@
 
 import Link from "next/link";
 import CourseLessonsList from "./CourseLessonsList";
-import BuyCourseButton from "../../../src/components/BuyCourseButton";
 import { notFound } from "next/navigation";
 
 type ListItem = {
@@ -229,13 +228,15 @@ export default async function CoursePage({
                             {parseFloat(course.price).toLocaleString("sr-RS")} €
                         </p>
 
-                        <BuyCourseButton
-                            courseId={course.id}
-                            price={course.price}
-                        />
+                        <Link
+                            href={`/enrollment?courseId=${course.id}`}
+                            className="block w-full rounded-full bg-[#d8c6ff] px-6 py-3.5 text-center font-semibold text-zinc-900 transition hover:bg-[#c9b0ff]"
+                        >
+                            Prijavi se na kurs
+                        </Link>
 
-                        <p className="mt-3 text-center text-xs text-zinc-500">
-                            Tvoj sledeći korak ka učenju španskog.
+                        <p className="mt-3 text-center text-xs leading-5 text-zinc-500">
+                            Biraš individualno, u paru ili u grupi. Uplatnicu dobijaš kad se tvoja grupa popuni.
                         </p>
 
                         {course.ebook_pdf && (

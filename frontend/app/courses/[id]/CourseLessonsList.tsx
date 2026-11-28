@@ -8,6 +8,8 @@ import {
     useLessonProgress,
     type LessonSectionsMap,
 } from "../../../src/features/progress/hooks/useLessonProgress";
+import { useCourseAccess } from "../../../src/features/groups/useCourseAccess";
+import CourseAccessBanner from "../../../src/features/groups/CourseAccessBanner";
 
 type DirectusSection = {
     id: string | number;
@@ -137,6 +139,7 @@ export default function CourseLessonsList({
     } = useLessonProgress(courseId, lessonSections);
 
     const isLoading = sectionsLoading || loading;
+    const { state: accessState, isLocked } = useCourseAccess(courseId);
 
     return (
         <div className="flex flex-col gap-4">
@@ -186,8 +189,10 @@ export default function CourseLessonsList({
                 Šta te očekuje na kursu?
             </h2>
 
+            <CourseAccessBanner state={accessState} courseId={courseId} totalLessons={lessons.length} />
+
             {/* POJEDINAČNI PROGRES LEKCIJA */}
-            {lessons.map((lesson) => {
+            {lessons.map((lesson, index) => {
                 const progress = lessonProgressById[lesson.id] ?? {
                     completedCount: 0,
                     totalCount: 0,
@@ -197,6 +202,22 @@ export default function CourseLessonsList({
                 const isCompleted =
                     progress.totalCount > 0 &&
                     progress.percentage === 100;
+
+                if (isLocked(index)) {
+                    return (
+                        <div
+                            key={lesson.id}
+                            aria-disabled="true"
+                            className="flex items-center gap-4 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 sm:p-5"
+                        >
+                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-zinc-200 font-semibold text-zinc-500">
+                                {lesson.order}
+                            </span>
+                            <span className="min-w-0 flex-1 font-medium text-zinc-500">{lesson.title}</span>
+                            <span className="text-lg" aria-label="Zaključano" title="Zaključano">🔒</span>
+                        </div>
+                    );
+                }
 
                 return (
                     <Link

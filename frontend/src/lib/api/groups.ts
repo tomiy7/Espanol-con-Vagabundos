@@ -129,3 +129,60 @@ export function cancelEnrollment(enrollmentId: string) {
         auth: true,
     });
 }
+
+// ---------- Ucenik ----------
+
+export type EnrollmentType = "Individual" | "Pair" | "Group";
+
+export type MyEnrollment = {
+    id: string;
+    courseId: string;
+    /** null kad Courses nije dostupan. */
+    courseName: string | null;
+    type: EnrollmentType;
+    status: EnrollmentStatus;
+    groupId: string | null;
+    createdAt: string;
+    activatedAt: string | null;
+    cancelledAt: string | null;
+    completedAt: string | null;
+};
+
+export type CourseAccess = {
+    hasAccess: boolean;
+    enrollmentId: string | null;
+    /** Gornja granica otkljucanih lekcija (po 3 nedeljno od starta grupe). */
+    unlockedLessons: number;
+};
+
+/** Svi moji upisi, ukljucujuci zavrsene i otkazane. */
+export function getMyEnrollments() {
+    return apiRequest<MyEnrollment[]>("groups", "/enrollments/mine", { auth: true });
+}
+
+/** Pristup kursu imaju samo Active upisi; ne izvoditi pristup iz statusa, pitati ovde. */
+export function getCourseAccess(courseId: string) {
+    return apiRequest<CourseAccess>(
+        "groups",
+        `/enrollments/access?courseId=${encodeURIComponent(courseId)}`,
+        { auth: true }
+    );
+}
+
+/** Otvorene grupe (tip Group) za kurs. */
+export function getAvailableGroups(courseId: string) {
+    return apiRequest<GroupSummary[]>(
+        "groups",
+        `/groups/available?courseId=${encodeURIComponent(courseId)}`,
+        { auth: true }
+    );
+}
+
+/** Ucenik ulazi u otvorenu grupu. 400 ako se grupa u medjuvremenu popunila. */
+export function joinGroup(groupId: string) {
+    return apiRequest<{ enrollmentId: string; groupId: string }>("groups", "/enrollments/group", {
+        method: "POST",
+        body: { groupId },
+        auth: true,
+    });
+}

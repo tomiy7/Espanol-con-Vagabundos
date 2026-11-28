@@ -97,6 +97,8 @@ if (app.Environment.IsDevelopment())
 app.UseCors("Frontend");
 
 app.UseAuthentication();
+// Posle UseAuthentication: servisni kljuc (ServiceAuth:ApiKey) vazi samo za citanje korisnika.
+app.UseMiddleware<ServiceApiKeyMiddleware>();
 app.UseAuthorization();
 
 app.MapControllers();

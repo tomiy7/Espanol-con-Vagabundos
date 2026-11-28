@@ -91,6 +91,13 @@ export default function Header() {
                         Kursevi
                     </Link>
 
+                    <Link
+                        href="/enrollment"
+                        className="hidden text-zinc-800 underline-offset-4 transition hover:text-zinc-950 hover:underline sm:inline"
+                    >
+                        Prijava na kurs
+                    </Link>
+
                     {loading ? null : isAuthenticated ? (
                         <div className="relative">
 

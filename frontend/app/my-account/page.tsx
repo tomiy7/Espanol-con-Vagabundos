@@ -1,5 +1,6 @@
 "use client";
 
+import MyCourses from "../../src/features/groups/MyCourses";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -87,7 +88,7 @@ export default function MyAccountPage() {
                     <div>
                         <span className="mb-4 inline-flex rounded-full bg-white/70 px-4 py-2 text-sm font-medium text-zinc-700">Tvoj prostor za učenje</span>
                         <h1 className="text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl">Zdravo{user ? `, ${getVagabundoName()}` : ""}! 👋</h1>
-                        <p className="mt-3 max-w-2xl text-zinc-700">Ovde ćeš moći da pratiš svoje prijave za kurseve i aktivnosti na njima.</p>
+                        <p className="mt-3 max-w-2xl text-zinc-700">Ovde pratiš svoje prijave za kurseve i aktivnosti na njima.</p>
                     </div>
                     <Link href="/courses" className="inline-flex w-fit items-center justify-center rounded-full bg-white px-6 py-3 font-semibold text-zinc-900 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
                         Pogledaj kurseve <span className="ml-2">→</span>
@@ -102,16 +103,7 @@ export default function MyAccountPage() {
                         <h2 id="my-courses-heading" className="mt-2 text-2xl font-bold text-zinc-900 sm:text-3xl">Moji kursevi</h2>
                     </div>
 
-                    <div className="mt-6 rounded-3xl border border-dashed border-zinc-300 bg-white px-6 py-12 text-center">
-                        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#fff3c2] text-2xl" aria-hidden="true">📚</div>
-                        <h3 className="mt-4 text-lg font-semibold text-zinc-900">Prijavljeni kursevi će se prikazivati ovde</h3>
-                        <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-zinc-600">
-                            Trenutno još nije dostupna veza sa bazom za prikaz tvojih prijava, dodeljenih profesora i napretka kroz lekcije. Ovi podaci će biti prikazani kada odgovarajući backend deo bude implementiran.
-                        </p>
-                        <Link href="/courses" className="mt-5 inline-flex rounded-full bg-[#d8c6ff] px-5 py-3 text-sm font-semibold text-zinc-900 transition hover:bg-[#c9b0ff]">
-                            Pogledaj katalog kurseva →
-                        </Link>
-                    </div>
+                    <MyCourses />
                 </section>
 
                 {user && (

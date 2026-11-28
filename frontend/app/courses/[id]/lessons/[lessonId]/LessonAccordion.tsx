@@ -2,7 +2,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useCourseAccess } from "../../../../../src/features/groups/useCourseAccess";
+import CourseAccessBanner from "../../../../../src/features/groups/CourseAccessBanner";
 import type { Lesson } from "./page";
 import {
     useLessonProgress,
@@ -262,8 +265,10 @@ export default function LessonAccordion({
         };
     }, [currentLessonId, lessonIdsKey, lessons]);
 
-    function selectLesson(lesson: Lesson) {
-        if (lesson.id !== currentLessonId) {
+    const { state: accessState, isLocked } = useCourseAccess(courseId);
+
+    function selectLesson(lesson: Lesson, locked: boolean) {
+        if (!locked && lesson.id !== currentLessonId) {
             router.push(`/courses/${courseId}/lessons/${lesson.id}`);
         }
     }
@@ -276,8 +281,11 @@ export default function LessonAccordion({
 
     return (
         <div className="flex flex-col gap-4">
-            {lessons.map((lesson) => {
+            <CourseAccessBanner state={accessState} courseId={courseId} totalLessons={lessons.length} />
+
+            {lessons.map((lesson, index) => {
                 const isOpen = lesson.id === currentLessonId;
+                const locked = isLocked(index);
                 const progress = lessonProgressById[lesson.id] ?? {
                     completedCount: 0,
                     totalCount: 0,
@@ -299,7 +307,8 @@ export default function LessonAccordion({
                     >
                         <button
                             type="button"
-                            onClick={() => selectLesson(lesson)}
+                            onClick={() => selectLesson(lesson, locked)}
+                            disabled={locked && !isOpen}
                             aria-expanded={isOpen}
                             className="flex w-full items-center gap-4 p-4 text-left transition hover:bg-purple-50/50 sm:p-5"
                         >
@@ -308,10 +317,10 @@ export default function LessonAccordion({
                                     ? "bg-emerald-100 text-emerald-800"
                                     : "bg-purple-100 text-purple-800"
                             }`}>
-                                {isCompleted ? "✓" : lesson.order}
+                                {locked ? "🔒" : isCompleted ? "✓" : lesson.order}
                             </span>
 
-                            <span className="min-w-0 flex-1 font-medium text-zinc-900">
+                            <span className={`min-w-0 flex-1 font-medium ${locked ? "text-zinc-500" : "text-zinc-900"}`}>
                                 {lesson.title}
                             </span>
 
@@ -330,7 +339,25 @@ export default function LessonAccordion({
                             </span>
                         </button>
 
-                        {isOpen && (
+                        {isOpen && locked && (
+                            <div className="border-t border-zinc-100 p-4 sm:p-6">
+                                <div className="flex flex-col items-center rounded-xl border border-dashed border-purple-300 bg-purple-50 px-6 py-10 text-center">
+                                    <span className="mb-3 text-3xl" aria-hidden="true">🔒</span>
+                                    <p className="font-semibold text-zinc-900">Ova lekcija ti još nije dostupna</p>
+                                    <p className="mt-2 max-w-md text-sm text-zinc-600">
+                                        Lekcije se otključavaju po tri nedeljno od početka tvoje grupe.
+                                    </p>
+                                    <Link
+                                        href={`/courses/${courseId}`}
+                                        className="mt-5 rounded-full bg-purple-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-purple-700"
+                                    >
+                                        Nazad na kurs
+                                    </Link>
+                                </div>
+                            </div>
+                        )}
+
+                        {isOpen && !locked && (
                             <div className="border-t border-zinc-100 p-4 sm:p-6">
                                 {lesson.recording_url ? (
                                     embedUrl ? (

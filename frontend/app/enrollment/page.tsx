@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
+import GroupPicker from "../../src/features/groups/GroupPicker";
 
 type Course = {
     id: string;
@@ -103,7 +104,8 @@ function EnrollmentContent() {
     );
 
     function handleContinue() {
-        setNotice("Izbor je zabeležen u ovoj sesiji. Slanje prijave biće omogućeno kada povežemo Groups servis.");
+        // Individualno i u paru jos nemaju podrsku na backendu (lista profesora, pretraga po mejlu).
+        setNotice("Prijave za individualnu nastavu i nastavu u paru za sada primamo preko kontakt forme na dnu stranice. Napiši nam kurs i termine koji ti odgovaraju (i mejl osobe sa kojom se prijavljuješ) i javićemo ti se.");
     }
 
     return (
@@ -197,9 +199,8 @@ function EnrollmentContent() {
                                 <>
                                     <h3 className="text-lg font-semibold text-zinc-900">Individualna nastava</h3>
                                     <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-600">
-                                        U sledećem koraku biće prikazani profesori i njihovi slobodni termini. Trenutno ne prikazujemo izbor dok ti podaci ne budu dostupni iz sistema.
+                                        Časovi jedan na jedan, sa profesorom i terminom koji dogovaramo zajedno sa tobom. Klikni „Nastavi” da vidiš kako da nam pošalješ prijavu.
                                     </p>
-                                    <p className="mt-4 text-xs font-medium text-zinc-500">Izbor profesora i termina biće omogućen nakon povezivanja Groups servisa.</p>
                                 </>
                             )}
 
@@ -207,7 +208,7 @@ function EnrollmentContent() {
                                 <>
                                     <h3 className="text-lg font-semibold text-zinc-900">Prijava u paru</h3>
                                     <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-600">
-                                        Unesi e-mail adresu osobe koju želiš da pozoveš. Pozivnica će biti poslata kada povezivanje sa servisom za prijave bude završeno.
+                                        Unesi e-mail adresu osobe sa kojom želiš da učiš, pa klikni „Nastavi”.
                                     </p>
                                     <label htmlFor="partner-email" className="mt-5 block text-sm font-medium text-zinc-700">E-mail prijatelja</label>
                                     <input
@@ -226,16 +227,19 @@ function EnrollmentContent() {
                                 <>
                                     <h3 className="text-lg font-semibold text-zinc-900">Grupna nastava</h3>
                                     <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-600">
-                                        Ovde će biti prikazane grupe za izabrani kurs, sa datumom početka i raspoloživim mestima. Pošto podaci o grupama još nisu povezani, ne prikazujemo izmišljene termine ili grupe.
+                                        Izaberi grupu čiji ti termini odgovaraju. Grupa počinje kad se skupi dovoljno polaznika.
                                     </p>
-                                    <div className="mt-4 rounded-xl border border-dashed border-purple-200 bg-white px-4 py-4 text-sm text-zinc-500">
-                                        Grupe i lista čekanja biće dostupne nakon povezivanja Groups servisa.
-                                    </div>
+                                    {selectedCourse ? (
+                                        <GroupPicker courseId={selectedCourse.id} courseName={selectedCourse.name} />
+                                    ) : (
+                                        <p className="mt-4 text-sm text-zinc-500">Prvo izaberi kurs.</p>
+                                    )}
                                 </>
                             )}
                         </div>
                     )}
 
+                    {selectedType !== "group" && (
                     <div className="mt-8 flex flex-col gap-4 border-t border-zinc-100 pt-6 sm:flex-row sm:items-center sm:justify-between">
                         <p className="text-sm text-zinc-500">{selectedCourse ? `Izabrani kurs: ${selectedCourse.name}` : "Prvo izaberi kurs."}</p>
                         <button
@@ -247,6 +251,7 @@ function EnrollmentContent() {
                             Nastavi
                         </button>
                     </div>
+                    )}
                     {notice && <p role="status" className="mt-4 rounded-xl border border-purple-100 bg-purple-50 px-4 py-3 text-sm leading-6 text-purple-900">{notice}</p>}
                 </section>
             </div>
