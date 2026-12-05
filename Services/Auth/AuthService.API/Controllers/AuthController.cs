@@ -17,24 +17,29 @@ public class AuthController : ControllerBase
     private readonly IUserRepository _userRepository;
     private readonly IRefreshTokenRepository _refreshTokenRepository;
     private readonly TokenService _tokenService;
+    private readonly UserTokenService _userTokens;
 
     public AuthController(
         ILogger<AuthController> logger,
         IUserRepository userRepository,
         IRefreshTokenRepository refreshTokenRepository,
         TokenService tokenService,
+        UserTokenService userTokens,
         IConfiguration config)
     {
         _logger = logger;
         _userRepository = userRepository;
         _refreshTokenRepository = refreshTokenRepository;
         _tokenService = tokenService;
+        _userTokens = userTokens;
         _config = config;
     }
 
+    // Nalog se pravi nepotvrdjen i salje se mejl sa linkom za potvrdu. Tokeni (prijava)
+    // se dobijaju tek posle potvrde: POST /auth/confirm-email.
     [HttpPost("register")]
     [ProducesResponseType(
-        typeof(AuthResponseDto),
+        typeof(RegisterResponseDto),
         StatusCodes.Status201Created
     )]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -91,6 +96,7 @@ public class AuthController : ControllerBase
         };
 
         await _userRepository.AddUserAsync(user);
+        await _userTokens.RequestEmailConfirmationAsync(user);
         await _userRepository.SaveChangesAsync();
 
         _logger.LogInformation(
@@ -100,11 +106,13 @@ public class AuthController : ControllerBase
             user.Id
         );
 
-        var tokens = await IssueTokens(user);
-
         return StatusCode(
             StatusCodes.Status201Created,
-            tokens
+            new RegisterResponseDto
+            {
+                Message = "Account created. Check your email to confirm the address.",
+                Email = user.Email
+            }
         );
     }
 
@@ -156,6 +164,10 @@ public class AuthController : ControllerBase
         typeof(ErrorResponseDto),
         StatusCodes.Status401Unauthorized
     )]
+    [ProducesResponseType(
+        typeof(ErrorResponseDto),
+        StatusCodes.Status403Forbidden
+    )]
     public async Task<IActionResult> LoginAsync(
         LoginRequestDto loginRequestDto)
     {
@@ -180,6 +192,20 @@ public class AuthController : ControllerBase
             });
         }
 
+        if (!user.EmailConfirmed)
+        {
+            _logger.LogInformation(
+                "Login blocked for {Username}: email not confirmed",
+                user.Username
+            );
+
+            return StatusCode(StatusCodes.Status403Forbidden, new ErrorResponseDto
+            {
+                Error = AuthErrorCodes.EmailNotConfirmed,
+                Message = "Email address is not confirmed"
+            });
+        }
+
         _logger.LogInformation(
             "User {Username} successfully logged in",
             user.Username
@@ -188,6 +214,111 @@ public class AuthController : ControllerBase
         var tokens = await IssueTokens(user);
 
         return Ok(tokens);
+    }
+
+    // Link iz mejla posle registracije. Uspeh = korisnik je odmah prijavljen (isti odgovor kao login).
+    [HttpPost("confirm-email")]
+    [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponseDto), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ConfirmEmailAsync(TokenRequestDto request)
+    {
+        var token = await _userTokens.FindValidAsync(request.Token, UserTokenPurposes.EmailConfirmation);
+
+        if (token == null)
+        {
+            return BadRequest(new ErrorResponseDto
+            {
+                Error = AuthErrorCodes.InvalidToken,
+                Message = "The link is invalid or has expired"
+            });
+        }
+
+        var user = token.User;
+        var now = DateTime.UtcNow;
+
+        token.UsedAt = now;
+        if (!user.EmailConfirmed)
+        {
+            user.EmailConfirmed = true;
+            user.EmailConfirmedAt = now;
+            user.UpdatedAt = now;
+        }
+
+        await _userRepository.SaveChangesAsync();
+
+        _logger.LogInformation("Email confirmed for user {UserId}", user.Id);
+
+        return Ok(await IssueTokens(user));
+    }
+
+    // Ponovno slanje mejla za potvrdu. Uvek 200 (ne otkriva da li nalog postoji).
+    [HttpPost("resend-confirmation")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ResendConfirmationAsync(EmailRequestDto request)
+    {
+        var user = await _userRepository.GetUserByEmailAsync(request.Email.Trim());
+
+        if (user is { EmailConfirmed: false } && await _userTokens.RequestEmailConfirmationAsync(user))
+        {
+            await _userRepository.SaveChangesAsync();
+            _logger.LogInformation("Email confirmation resent for user {UserId}", user.Id);
+        }
+
+        return Ok(new { message = "If the account exists and is not confirmed, an email has been sent." });
+    }
+
+    // Zaboravljena lozinka. Uvek 200 (ne otkriva da li nalog postoji).
+    [HttpPost("forgot-password")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ForgotPasswordAsync(EmailRequestDto request)
+    {
+        var user = await _userRepository.GetUserByEmailAsync(request.Email.Trim());
+
+        if (user != null && await _userTokens.RequestPasswordResetAsync(user))
+        {
+            await _userRepository.SaveChangesAsync();
+            _logger.LogInformation("Password reset requested for user {UserId}", user.Id);
+        }
+
+        return Ok(new { message = "If the account exists, an email has been sent." });
+    }
+
+    // Nova lozinka preko linka iz mejla. Odjavljuje sve uredjaje (ponistava refresh tokene)
+    // i potvrdjuje mejl (korisnik je pokazao da ima pristup sanducetu).
+    [HttpPost("reset-password")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponseDto), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ResetPasswordAsync(ResetPasswordRequestDto request)
+    {
+        var token = await _userTokens.FindValidAsync(request.Token, UserTokenPurposes.PasswordReset);
+
+        if (token == null)
+        {
+            return BadRequest(new ErrorResponseDto
+            {
+                Error = AuthErrorCodes.InvalidToken,
+                Message = "The link is invalid or has expired"
+            });
+        }
+
+        var user = token.User;
+        var now = DateTime.UtcNow;
+
+        token.UsedAt = now;
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
+        user.UpdatedAt = now;
+        if (!user.EmailConfirmed)
+        {
+            user.EmailConfirmed = true;
+            user.EmailConfirmedAt = now;
+        }
+
+        await _refreshTokenRepository.RevokeAllForUserAsync(user.Id);
+        await _userRepository.SaveChangesAsync();
+
+        _logger.LogInformation("Password reset for user {UserId}", user.Id);
+
+        return Ok(new { message = "Password has been changed." });
     }
 
     [HttpPost("refresh")]
@@ -296,6 +427,7 @@ public class AuthController : ControllerBase
                 FirstName = user.FirstName,
                 LastName = user.LastName,
                 Role = user.Role,
+                EmailConfirmed = user.EmailConfirmed,
                 CreatedAt = user.CreatedAt
             }
         ).ToList();
@@ -340,6 +472,7 @@ public class AuthController : ControllerBase
             FirstName = user.FirstName,
             LastName = user.LastName,
             Role = user.Role,
+            EmailConfirmed = user.EmailConfirmed,
             CreatedAt = user.CreatedAt
         });
     }
@@ -431,6 +564,7 @@ public class AuthController : ControllerBase
             FirstName = user.FirstName,
             LastName = user.LastName,
             Role = user.Role,
+            EmailConfirmed = user.EmailConfirmed,
             CreatedAt = user.CreatedAt
         });
     }
@@ -481,6 +615,7 @@ public class AuthController : ControllerBase
             FirstName = user.FirstName,
             LastName = user.LastName,
             Role = user.Role,
+            EmailConfirmed = user.EmailConfirmed,
             CreatedAt = user.CreatedAt
         });
     }

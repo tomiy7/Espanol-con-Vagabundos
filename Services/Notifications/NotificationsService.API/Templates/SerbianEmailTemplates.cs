@@ -1,4 +1,4 @@
-using NotificationsService.API.Options;
+﻿using NotificationsService.API.Options;
 
 namespace NotificationsService.API.Templates;
 
@@ -110,6 +110,13 @@ public sealed class SerbianEmailTemplates : IEmailTemplates
         return mail.Build("Promena u tvojoj prijavi");
     }
 
+    public EmailMessage FirstLessonRescheduled(string? name, string? course, DateTime oldAtUtc, DateTime newAtUtc) =>
+        Mail(name)
+            .Paragraph($"Prvi čas za {Course(course)} je pomeren.")
+            .Paragraph($"Novi termin: {DateTimeText(newAtUtc)} (umesto {DateTimeText(oldAtUtc)}).")
+            .Paragraph("Ako novi termin ne odgovara, javi nam se odgovorom na ovaj mejl.")
+            .Build("Prvi čas je pomeren");
+
     public EmailMessage EnrollmentFrozen(string? name, string? course) =>
         Mail(name)
             .Paragraph($"Tvoj upis za {Course(course)} je zamrznut. Mesto ti je sačuvano, a vreme za lekcije stoji dok je upis zamrznut.")
@@ -131,4 +138,18 @@ public sealed class SerbianEmailTemplates : IEmailTemplates
             .Paragraph($"Čestitamo — završen je {Course(course)}! ¡Felicidades!")
             .Paragraph("Hvala što učiš sa nama. Vidimo se na sledećem kursu.")
             .Build("Kurs je završen");
+
+    public EmailMessage EmailConfirmation(string? name, string link, DateTime expiresAtUtc) =>
+        Mail(name)
+            .Paragraph($"Dobro došao/la u {_options.SchoolName}! Još samo jedan korak: potvrdi svoju mejl adresu klikom na dugme ispod.")
+            .Button("Potvrdi mejl adresu", link)
+            .Paragraph($"Link važi do {DateTimeText(expiresAtUtc)}. Ako nisi ti napravio/la nalog, slobodno zanemari ovaj mejl.")
+            .Build("Potvrdi svoju mejl adresu");
+
+    public EmailMessage PasswordReset(string? name, string link, DateTime expiresAtUtc) =>
+        Mail(name)
+            .Paragraph("Stigao nam je zahtev za novu lozinku za tvoj nalog. Klikni na dugme ispod i izaberi novu lozinku.")
+            .Button("Postavi novu lozinku", link)
+            .Paragraph($"Link važi do {DateTimeText(expiresAtUtc)} i može da se iskoristi samo jednom. Ako nisi ti tražio/la novu lozinku, zanemari ovaj mejl — stara lozinka i dalje važi.")
+            .Build("Nova lozinka");
 }

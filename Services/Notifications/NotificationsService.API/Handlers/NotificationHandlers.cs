@@ -1,4 +1,4 @@
-using Messaging;
+﻿using Messaging;
 using Messaging.Contracts;
 using Microsoft.Extensions.Options;
 using NotificationsService.API.Options;
@@ -35,7 +35,8 @@ public sealed class NotificationContext
         (await Users.GetUserContactAsync(userId, ct))?.FullName;
 
     public Task SendAsync(IntegrationEvent e, Guid userId, string template, Func<UserContact, EmailMessage> compose,
-        CancellationToken ct) => Notifier.NotifyAsync(e, userId, template, compose, ct);
+        CancellationToken ct, UserContact? knownContact = null) =>
+        Notifier.NotifyAsync(e, userId, template, compose, ct, knownContact);
 }
 
 // ---------- pozivnica za par ----------
@@ -159,6 +160,44 @@ public sealed class GroupStartedHandler(NotificationContext ctx) : IIntegrationE
         foreach (var member in e.Members)
             await ctx.SendAsync(e, member.UserId, "group-started",
                 to => ctx.Templates.GroupStarted(to.FullName, course, schedule, e.UnlockStartsAt), ct);
+    }
+}
+
+// Pomeren datum prvog casa: mejl svim clanovima grupe.
+public sealed class FirstLessonRescheduledHandler(NotificationContext ctx) : IIntegrationEventHandler<FirstLessonRescheduled>
+{
+    public async Task HandleAsync(FirstLessonRescheduled e, CancellationToken ct)
+    {
+        var course = await ctx.CourseAsync(e.CourseId, ct);
+        foreach (var member in e.Members)
+            await ctx.SendAsync(e, member.UserId, "first-lesson-rescheduled",
+                to => ctx.Templates.FirstLessonRescheduled(to.FullName, course, e.OldFirstLessonAt, e.NewFirstLessonAt), ct);
+    }
+}
+
+// ---------- Auth: mejl i ime su u dogadjaju, pa se Auth ne pita ----------
+
+public sealed class EmailConfirmationRequestedHandler(NotificationContext ctx)
+    : IIntegrationEventHandler<EmailConfirmationRequested>
+{
+    public Task HandleAsync(EmailConfirmationRequested e, CancellationToken ct)
+    {
+        var link = $"{ctx.Options.FrontendBaseUrl.TrimEnd('/')}/verify-email?token={Uri.EscapeDataString(e.Token)}";
+        return ctx.SendAsync(e, e.UserId, "email-confirmation",
+            to => ctx.Templates.EmailConfirmation(to.FullName, link, e.ExpiresAt), ct,
+            new UserContact(e.UserId, e.Email, e.FirstName));
+    }
+}
+
+public sealed class PasswordResetRequestedHandler(NotificationContext ctx)
+    : IIntegrationEventHandler<PasswordResetRequested>
+{
+    public Task HandleAsync(PasswordResetRequested e, CancellationToken ct)
+    {
+        var link = $"{ctx.Options.FrontendBaseUrl.TrimEnd('/')}/reset-password?token={Uri.EscapeDataString(e.Token)}";
+        return ctx.SendAsync(e, e.UserId, "password-reset",
+            to => ctx.Templates.PasswordReset(to.FullName, link, e.ExpiresAt), ct,
+            new UserContact(e.UserId, e.Email, e.FirstName));
     }
 }
 

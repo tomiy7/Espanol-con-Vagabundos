@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { AuthCard, authLinkClass } from "../../src/components/AuthCard";
+import { ResendConfirmationButton } from "../../src/components/ResendConfirmationButton";
+import { getPasswordProblems } from "../../src/lib/auth/password";
 
 type FieldName =
     | "username"
@@ -29,32 +31,6 @@ async function isAvailable(
     const data = await res.json();
 
     return data.available === true;
-}
-
-function getPasswordProblems(password: string): string[] {
-    const problems: string[] = [];
-
-    if (password.length < 8) {
-        problems.push("najmanje 8 karaktera");
-    }
-
-    if (!/[a-z]/.test(password)) {
-        problems.push("malo slovo");
-    }
-
-    if (!/[A-Z]/.test(password)) {
-        problems.push("veliko slovo");
-    }
-
-    if (!/\d/.test(password)) {
-        problems.push("broj");
-    }
-
-    if (!/[^A-Za-z0-9\s]/.test(password)) {
-        problems.push("specijalni karakter (npr. ! ? # $ %)");
-    }
-
-    return problems;
 }
 
 function FieldError({
@@ -93,8 +69,6 @@ function FieldError({
 }
 
 export default function RegisterPage() {
-    const router = useRouter();
-
     const [form, setForm] = useState({
         username: "",
         email: "",
@@ -116,6 +90,9 @@ export default function RegisterPage() {
     const [formError, setFormError] = useState("");
 
     const [loading, setLoading] = useState(false);
+
+    // Posle uspesne registracije: adresa na koju je poslat mejl za potvrdu
+    const [registeredEmail, setRegisteredEmail] = useState("");
 
     const baseInput =
         "rounded-2xl border px-4 py-3 text-zinc-900 outline-none transition focus:bg-white focus:ring-4";
@@ -327,26 +304,44 @@ export default function RegisterPage() {
                 return;
             }
 
-            localStorage.setItem(
-                "accessToken",
-                data.accessToken
-            );
-
-            localStorage.setItem(
-                "refreshToken",
-                data.refreshToken
-            );
-
-            window.dispatchEvent(
-                new Event("auth-change")
-            );
-
-            router.push("/");
+            // Nalog je napravljen, ali prijava ceka potvrdu mejla (link stize na email).
+            setRegisteredEmail(data?.email || email);
         } catch {
             setFormError("Greška pri povezivanju sa serverom. Pokušaj ponovo.");
         } finally {
             setLoading(false);
         }
+    }
+
+    if (registeredEmail) {
+        return (
+            <AuthCard
+                badge="Još samo jedan korak"
+                title="Proveri svoj mejl 📬"
+                description={
+                    <>
+                        Poslali smo link za potvrdu na{" "}
+                        <strong className="text-zinc-900">{registeredEmail}</strong>.
+                        Klikni na link (važi 24 h) i odmah ćeš biti prijavljen/a.
+                    </>
+                }
+            >
+                <div className="flex flex-col gap-5">
+                    <p className="text-sm text-zinc-500">
+                        Ne vidiš mejl? Proveri spam folder ili zatraži novi link.
+                    </p>
+
+                    <ResendConfirmationButton email={registeredEmail} />
+
+                    <p className="text-sm text-zinc-600">
+                        Već si potvrdio/la?{" "}
+                        <Link href="/login" className={authLinkClass}>
+                            Prijavi se
+                        </Link>
+                    </p>
+                </div>
+            </AuthCard>
+        );
     }
 
     return (

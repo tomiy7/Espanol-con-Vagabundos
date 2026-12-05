@@ -3,12 +3,16 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { EMAIL_NOT_CONFIRMED } from "../../src/lib/api/auth";
+import { ResendConfirmationButton } from "../../src/components/ResendConfirmationButton";
 
 export default function LoginPage() {
     const router = useRouter();
     const [form, setForm] = useState({ identifier: "", password: "" });
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
+    // Lozinka je tacna, ali mejl jos nije potvrdjen (403 EMAIL_NOT_CONFIRMED)
+    const [notConfirmed, setNotConfirmed] = useState(false);
 
     function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
         setForm({ ...form, [e.target.name]: e.target.value });
@@ -17,6 +21,7 @@ export default function LoginPage() {
     async function handleSubmit(e: React.FormEvent) {
         e.preventDefault();
         setError("");
+        setNotConfirmed(false);
         setLoading(true);
 
         try {
@@ -29,11 +34,16 @@ export default function LoginPage() {
                 }
             );
 
-            const data = await res.json();
+            const data = await res.json().catch(() => null);
+
+            if (res.status === 403 && data?.error === EMAIL_NOT_CONFIRMED) {
+                setNotConfirmed(true);
+                return;
+            }
 
             if (!res.ok) {
                 setError(
-                    data.message || "Pogrešno korisničko ime ili lozinka"
+                    data?.message || "Pogrešno korisničko ime ili lozinka"
                 );
                 return;
             }
@@ -68,6 +78,23 @@ export default function LoginPage() {
                     </p>
                 )}
 
+                {notConfirmed && (
+                    <div className="flex flex-col gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                        <p>
+                            Tvoja email adresa još nije potvrđena. Klikni na link
+                            iz mejla koji smo ti poslali posle registracije.
+                        </p>
+                        {form.identifier.includes("@") ? (
+                            <ResendConfirmationButton email={form.identifier} />
+                        ) : (
+                            <p>
+                                Za novi link upiši svoju email adresu (umesto
+                                korisničkog imena) i klikni „Prijavi se” ponovo.
+                            </p>
+                        )}
+                    </div>
+                )}
+
                 <input
                     name="identifier"
                     placeholder="Email ili korisničko ime"
@@ -86,6 +113,13 @@ export default function LoginPage() {
                     className="border border-zinc-300 dark:border-zinc-700 rounded-md p-2 bg-white dark:bg-zinc-900"
                     required
                 />
+
+                <Link
+                    href="/forgot-password"
+                    className="self-end text-sm underline text-zinc-600 dark:text-zinc-400"
+                >
+                    Zaboravljena lozinka?
+                </Link>
 
                 <button
                     type="submit"

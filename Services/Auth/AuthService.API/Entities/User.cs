@@ -54,4 +54,11 @@ public class User
 
     [Column("updated_at")]
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+    // Prijava je moguca tek kad korisnik potvrdi mejl (link iz mejla posle registracije).
+    [Column("email_confirmed")]
+    public bool EmailConfirmed { get; set; }
+
+    [Column("email_confirmed_at")]
+    public DateTime? EmailConfirmedAt { get; set; }
 }

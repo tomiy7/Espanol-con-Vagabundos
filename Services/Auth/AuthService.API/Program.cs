@@ -1,7 +1,9 @@
-using System.Text;
+﻿using System.Text;
 using AuthService.API.Data;
+using AuthService.API.Outbox;
 using AuthService.API.Repositories;
 using AuthService.API.Services;
+using Messaging.RabbitMq;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -59,6 +61,18 @@ builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 
 // Services
 builder.Services.AddScoped<TokenService>();
+builder.Services.AddScoped<UserTokenService>();
+
+// Poruke (RabbitMQ): mejlovi za potvrdu naloga i novu lozinku idu kroz outbox
+// (UserTokenService upisuje dogadjaj u istoj transakciji, OutboxDispatcher salje),
+// a salje ih Notifications servis. RabbitMq:Enabled=false iskljucuje slanje
+// (outbox i dalje upisuje, pa se nista ne gubi).
+var rabbitMq = builder.Configuration.GetSection(RabbitMqOptions.SectionName);
+if (rabbitMq.GetValue(nameof(RabbitMqOptions.Enabled), true))
+{
+    builder.Services.AddRabbitMqMessaging(rabbitMq);
+    builder.Services.AddHostedService<OutboxDispatcher>();
+}
 
 // Controllers + OpenAPI
 builder.Services.AddOpenApi();
@@ -83,6 +97,13 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 var app = builder.Build();
+
+// Development: migracije se primenjuju same na startu (kao u Groups i Notifications).
+if (app.Environment.IsDevelopment())
+{
+    using var scope = app.Services.CreateScope();
+    scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+}
 
 // Swagger
 if (app.Environment.IsDevelopment())

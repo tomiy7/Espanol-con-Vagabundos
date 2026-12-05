@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using GroupsService.API.Constants;
 using GroupsService.API.DTOs;
@@ -7,6 +7,7 @@ using GroupsService.Application.Commands.AssignProfessorToSlot;
 using GroupsService.Application.Commands.CompleteGroup;
 using GroupsService.Application.Commands.CreateGroup;
 using GroupsService.Application.Commands.JoinGroup;
+using GroupsService.Application.Commands.SchedulePlannedStart;
 using GroupsService.Application.Commands.StartGroup;
 using GroupsService.Application.Interfaces;
 using GroupsService.Application.Queries.GetAvailableGroups;
@@ -17,7 +18,7 @@ using GroupsService.Domain.Enums;
 namespace GroupsService.API.Controllers;
 
 // Grupe i termini. Sve osim liste dostupnih grupa je za osoblje (profesor ili admin);
-// zatvaranje grupe i izmena vec dodeljenog termina su samo za admina.
+// profesori imaju ista prava kao admin, a trag svake akcije ostaje u audit logu.
 [Route("groups")]
 public class GroupsController : ApiControllerBase
 {
@@ -29,6 +30,7 @@ public class GroupsController : ApiControllerBase
     private readonly AssignProfessorToSlotHandler _assignProfessor;
     private readonly StartGroupHandler _startGroup;
     private readonly CompleteGroupHandler _completeGroup;
+    private readonly SchedulePlannedStartHandler _schedulePlannedStart;
     private readonly IAuditLog _audit;
 
     public GroupsController(
@@ -40,6 +42,7 @@ public class GroupsController : ApiControllerBase
         AssignProfessorToSlotHandler assignProfessor,
         StartGroupHandler startGroup,
         CompleteGroupHandler completeGroup,
+        SchedulePlannedStartHandler schedulePlannedStart,
         IAuditLog audit)
     {
         _getAvailable = getAvailable;
@@ -50,6 +53,7 @@ public class GroupsController : ApiControllerBase
         _assignProfessor = assignProfessor;
         _startGroup = startGroup;
         _completeGroup = completeGroup;
+        _schedulePlannedStart = schedulePlannedStart;
         _audit = audit;
     }
 
@@ -115,7 +119,7 @@ public class GroupsController : ApiControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> AddMember(Guid groupId, AddMemberRequest request)
     {
-        var result = await _joinGroup.Handle(new JoinGroupCommand(request.UserId, groupId, AddedByStaff: true));
+        var result = await _joinGroup.Handle(new JoinGroupCommand(request.UserId, groupId, AddedByStaff: true, request.PaymentPlan));
 
         await _audit.RecordAsync(CurrentUserId, "AddMember", "Group", groupId,
             $"user={request.UserId}, enrollment={result.EnrollmentId}");
@@ -125,7 +129,7 @@ public class GroupsController : ApiControllerBase
     }
 
     // Dodela ili izmena profesora i termina (za Pair/Individual profesor potvrdjuje
-    // termin tek posle upisa). Vec dodeljen termin menja samo admin.
+    // termin tek posle upisa). Vec dodeljen termin menja osoblje (zapis u audit logu).
     [HttpPost("{groupId:guid}/assign-professor-slot")]
     [Authorize(Roles = Roles.Staff)]
     [ErrorCode(ErrorCodes.CannotAssign)]
@@ -135,10 +139,29 @@ public class GroupsController : ApiControllerBase
     public async Task<IActionResult> AssignProfessorToSlot(Guid groupId, AssignProfessorToSlotRequest request)
     {
         await _assignProfessor.Handle(new AssignProfessorToSlotCommand(
-            groupId, request.SlotIndex, request.DayOfWeek, request.Time, request.ProfessorId, IsAdmin));
+            groupId, request.SlotIndex, request.DayOfWeek, request.Time, request.ProfessorId, IsStaff));
 
         await _audit.RecordAsync(CurrentUserId, "AssignSlot", "Group", groupId,
             $"slot={request.SlotIndex}, {request.DayOfWeek} {request.Time}, professor={request.ProfessorId}");
+        return NoContent();
+    }
+
+    // Planirani datum prvog casa (postavljanje ili pomeranje), samo pre starta grupe.
+    // Kad grupa ima i dovoljno clanova i datum, postaje potvrdjena i izdaju se uplatnice.
+    [HttpPut("{groupId:guid}/planned-start")]
+    [Authorize(Roles = Roles.Staff)]
+    [ErrorCode(ErrorCodes.CannotSchedule)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SchedulePlannedStart(
+        Guid groupId, SchedulePlannedStartRequest request, CancellationToken cancellationToken)
+    {
+        await _schedulePlannedStart.Handle(
+            new SchedulePlannedStartCommand(groupId, request.PlannedStartAt), cancellationToken);
+
+        await _audit.RecordAsync(CurrentUserId, "SchedulePlannedStart", "Group", groupId,
+            $"plannedStartAt={request.PlannedStartAt:O}");
         return NoContent();
     }
 
@@ -160,10 +183,10 @@ public class GroupsController : ApiControllerBase
         return NoContent();
     }
 
-    // Rucno zatvaranje (samo admin, tesko se vraca). Automatski se grupa zatvara kad svi
+    // Rucno zatvaranje (osoblje, tesko se vraca - zapis u audit logu). Automatski se grupa zatvara kad svi
     // clanovi koji nisu otkazani ili zamrznuti zavrse kurs (vidi CourseCompletedHandler).
     [HttpPost("{groupId:guid}/complete")]
-    [Authorize(Roles = Roles.Admin)]
+    [Authorize(Roles = Roles.Staff)]
     [ErrorCode(ErrorCodes.CannotComplete)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]

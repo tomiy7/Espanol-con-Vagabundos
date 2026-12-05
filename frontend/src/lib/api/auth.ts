@@ -38,6 +38,49 @@ export function changeUserRole(userId: string, role: Role) {
     });
 }
 
+// --- Potvrda mejla i nova lozinka (FRONTEND-INTEGRATION.md 8a) ---
+
+export type AuthTokens = {
+    accessToken: string;
+    refreshToken: string;
+};
+
+/** Login vraca 403 sa ovim kodom kad je lozinka tacna, a mejl nije potvrdjen. */
+export const EMAIL_NOT_CONFIRMED = "EMAIL_NOT_CONFIRMED";
+/** Link iz mejla ne vazi, istekao je ili je vec iskoriscen. */
+export const INVALID_TOKEN = "INVALID_TOKEN";
+
+/** Uspeh = korisnik je odmah prijavljen (isti odgovor kao login). */
+export function confirmEmail(token: string) {
+    return apiRequest<AuthTokens>("auth", "/auth/confirm-email", {
+        method: "POST",
+        body: { token },
+    });
+}
+
+/** Uvek 200 (ne otkriva da li nalog postoji). Najvise jedan mejl u minutu. */
+export function resendConfirmation(email: string) {
+    return apiRequest<unknown>("auth", "/auth/resend-confirmation", {
+        method: "POST",
+        body: { email },
+    });
+}
+
+/** Uvek 200. Link u mejlu vazi 1 h. */
+export function forgotPassword(email: string) {
+    return apiRequest<unknown>("auth", "/auth/forgot-password", {
+        method: "POST",
+        body: { email },
+    });
+}
+
+export function resetPassword(token: string, password: string, confirmPassword: string) {
+    return apiRequest<unknown>("auth", "/auth/reset-password", {
+        method: "POST",
+        body: { token, password, confirmPassword },
+    });
+}
+
 /** Admin i profesor (profesor cita kontakt ucenika iz svoje grupe). */
 export function getUserById(userId: string) {
     return apiRequest<UserDetail>("auth", `/auth/admin/users/${userId}`, { auth: true });

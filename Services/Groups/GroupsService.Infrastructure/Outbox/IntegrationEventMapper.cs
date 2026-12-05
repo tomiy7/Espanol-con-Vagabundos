@@ -1,4 +1,4 @@
-using GroupsService.Domain;
+﻿using GroupsService.Domain;
 using GroupsService.Domain.Entities;
 using Messaging;
 using Contracts = Messaging.Contracts;
@@ -44,6 +44,16 @@ public static class IntegrationEventMapper
             Members = Members(g)
         },
 
+        (Group g, DomainEvents.GroupConfirmed) => new Contracts.GroupConfirmed(
+            g.Id, g.CourseId, g.Type.ToString(), g.PlannedStartAt!.Value, Members(g)),
+
+        (Group g, DomainEvents.MemberJoinedConfirmedGroup e) => new Contracts.MemberJoinedConfirmedGroup(
+            g.Id, g.CourseId, g.Type.ToString(), g.PlannedStartAt!.Value,
+            Member(g.Members.Single(m => m.EnrollmentId == e.EnrollmentId))),
+
+        (Group g, DomainEvents.FirstLessonRescheduled e) => new Contracts.FirstLessonRescheduled(
+            g.Id, g.CourseId, e.OldAt, e.NewAt, Members(g)),
+
         // ---------- upis ----------
         (Enrollment e, DomainEvents.EnrollmentCreated) => new Contracts.EnrollmentCreated(
             e.Id, e.UserId, e.CourseId, e.Type.ToString(), e.GroupId),
@@ -72,6 +82,8 @@ public static class IntegrationEventMapper
         _ => null
     };
 
-    private static List<Contracts.GroupMemberInfo> Members(Group g) =>
-        g.Members.Select(m => new Contracts.GroupMemberInfo(m.EnrollmentId, m.UserId)).ToList();
+    private static List<Contracts.GroupMemberInfo> Members(Group g) => g.Members.Select(Member).ToList();
+
+    private static Contracts.GroupMemberInfo Member(GroupsService.Domain.ValueObjects.GroupMember m) =>
+        new(m.EnrollmentId, m.UserId) { PaymentPlan = m.PaymentPlan.ToString() };
 }

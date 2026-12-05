@@ -11,8 +11,8 @@ public class CourseDetailDto
     public string? Description { get; set; }
     public float Price { get; set; }
     public float? EbookPrice { get; set; }
+    public PricesDto Prices { get; set; } = null!;
     public Guid? Thumbnail { get; set; }
-    public Guid? EbookPdf { get; set; }
     public string? Level { get; set; }
     public int? DurationWeeks { get; set; }
     public List<LessonListItemDto> Lessons { get; set; } = new();

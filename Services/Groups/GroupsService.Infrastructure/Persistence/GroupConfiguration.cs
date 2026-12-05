@@ -31,6 +31,8 @@ public class GroupConfiguration : IEntityTypeConfiguration<Group>
         builder.Property(g => g.CreatedAt).HasColumnName("created_at").IsRequired();
         builder.Property(g => g.StartedAt).HasColumnName("started_at");
         builder.Property(g => g.UnlockStartsAt).HasColumnName("unlock_starts_at");
+        builder.Property(g => g.PlannedStartAt).HasColumnName("planned_start_at");
+        builder.Property(g => g.ConfirmedAt).HasColumnName("confirmed_at");
 
         // Optimisticka konkurentnost za zadnje mesto u grupi (vidi Group.Version).
         builder.Property(g => g.Version).HasColumnName("version").IsConcurrencyToken();
@@ -48,6 +50,8 @@ public class GroupConfiguration : IEntityTypeConfiguration<Group>
 
             m.Property(x => x.EnrollmentId).HasColumnName("enrollment_id").IsRequired();
             m.Property(x => x.UserId).HasColumnName("user_id").IsRequired();
+            m.Property(x => x.PaymentPlan).HasColumnName("payment_plan")
+                .HasConversion<string>().HasMaxLength(20).IsRequired();
             m.Property(x => x.JoinedAt).HasColumnName("joined_at").IsRequired();
 
             // Indeks se zadaje po imenu SVOJSTVA (EnrollmentId), ne po imenu kolone;

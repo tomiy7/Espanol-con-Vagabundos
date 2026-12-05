@@ -18,5 +18,7 @@ public class UserDetailResponseDto
 
     public string Role { get; set; } = string.Empty;
 
+    public bool EmailConfirmed { get; set; }
+
     public DateTime CreatedAt { get; set; }
 }

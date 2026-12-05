@@ -18,6 +18,7 @@ public class Group : AggregateRoot
     // Granice protiv besmislenih vrednosti (greska u unosu ili namerna zloupotreba).
     public const int MaxFormationWindowDays = 90;
     public static readonly TimeSpan MaxUnlockOffset = TimeSpan.FromDays(365);
+    public static readonly TimeSpan MaxPlannedStartOffset = TimeSpan.FromDays(365);
 
     public Guid CourseId { get; private set; }
     public GroupType Type { get; private set; }
@@ -32,6 +33,13 @@ public class Group : AggregateRoot
     // Od kog trenutka se broje nedelje za otvaranje lekcija. Po defaultu je to start
     // grupe, a profesor/admin ga pri Start moze postaviti na kasniji datum.
     public DateTime? UnlockStartsAt { get; private set; }
+
+    // Planirani datum i vreme prvog casa (UTC). Postavlja ga profesor/admin pre starta.
+    public DateTime? PlannedStartAt { get; private set; }
+
+    // Kada je grupa prvi put imala i dovoljno clanova i datum prvog casa. Postavlja se
+    // jednom i ne brise se, i kad grupa kasnije padne ispod minimuma (uplatnice ostaju).
+    public DateTime? ConfirmedAt { get; private set; }
 
     // Konkurentnost: raste pri svakoj promeni clanova. EF ga koristi kao concurrency
     // token, pa dva paralelna upisa na zadnje mesto ne mogu oba da prodju - drugi
@@ -112,7 +120,7 @@ public class Group : AggregateRoot
     public bool FormationWindowExpired =>
         FormationWindowEndsAt.HasValue && DateTime.UtcNow > FormationWindowEndsAt.Value;
 
-    public void AddMember(Guid enrollmentId, Guid userId)
+    public void AddMember(Guid enrollmentId, Guid userId, PaymentPlan paymentPlan = PaymentPlan.Full)
     {
         if (Status is not (GroupStatus.Forming or GroupStatus.Ready))
             throw new GroupsDomainException($"Cannot join group in status {Status}.");
@@ -125,15 +133,69 @@ public class Group : AggregateRoot
 
         // Race condition (dva paralelna Join-a) resava Version concurrency token.
 
-        _members.Add(new GroupMember(enrollmentId, userId, DateTime.UtcNow));
+        _members.Add(new GroupMember(enrollmentId, userId, DateTime.UtcNow, paymentPlan));
         Version++;
         AddDomainEvent(new GroupMemberJoined(Id, enrollmentId));
+
+        if (ConfirmedAt.HasValue)
+            AddDomainEvent(new MemberJoinedConfirmedGroup(Id, enrollmentId, userId));
 
         if (Status == GroupStatus.Forming && _members.Count >= MinSize)
         {
             Status = GroupStatus.Ready;
             AddDomainEvent(new GroupBecameReady(Id));
         }
+
+        ConfirmIfPossible(DateTime.UtcNow);
+    }
+
+    // Postavljanje ili pomeranje planiranog datuma prvog casa, dok grupa nije pocela.
+    // Isti datum ponovo ne menja nista (ni dogadjaj ni mejl).
+    public void SchedulePlannedStart(DateTime at, DateTime now)
+    {
+        if (Status is not (GroupStatus.Forming or GroupStatus.Ready))
+            throw new GroupsDomainException($"First lesson date can only be set before the group starts (status: {Status}).");
+
+        if (at <= now)
+            throw new GroupsDomainException("First lesson date must be in the future.");
+
+        if (at > now + MaxPlannedStartOffset)
+            throw new GroupsDomainException("First lesson date cannot be more than a year ahead.");
+
+        if (PlannedStartAt == at)
+            return;
+
+        // Javno pomeranje samo za potvrdjenu grupu: samo njeni clanovi znaju stari datum
+        // (i samo za nju postoje uplatnice). Pre potvrde je promena interna.
+        var old = PlannedStartAt;
+        PlannedStartAt = at;
+        AddDomainEvent(old.HasValue && ConfirmedAt.HasValue
+            ? new FirstLessonRescheduled(Id, old.Value, at)
+            : new FirstLessonScheduled(Id));
+
+        ConfirmIfPossible(now);
+    }
+
+    // Izbor placanja clana sme da se menja samo dok grupa nije potvrdjena - posle toga
+    // Payments vec ima uplatnice i on odlucuje (da li je nesto placeno).
+    public void ChangeMemberPaymentPlan(Guid enrollmentId, PaymentPlan paymentPlan)
+    {
+        if (ConfirmedAt.HasValue)
+            throw new GroupsDomainException("The group is already confirmed; change the payment plan in Payments.");
+
+        var member = _members.FirstOrDefault(m => m.EnrollmentId == enrollmentId)
+            ?? throw new GroupsDomainException("Enrollment is not a member of this group.");
+
+        member.ChangePaymentPlan(paymentPlan);
+    }
+
+    private void ConfirmIfPossible(DateTime now)
+    {
+        if (ConfirmedAt.HasValue || Status != GroupStatus.Ready || !PlannedStartAt.HasValue)
+            return;
+
+        ConfirmedAt = now;
+        AddDomainEvent(new GroupConfirmed(Id));
     }
 
     // Poziva CancelEnrollmentHandler kad clan otkaze upis - bez ovoga Group._members
@@ -161,8 +223,9 @@ public class Group : AggregateRoot
         }
     }
 
-    // allowReassign=false: slot koji vec ima profesora moze da se promeni samo uz
-    // allowReassign=true (admin). Ponovna dodela istih vrednosti je uvek ok.
+    // allowReassign=false: slot koji vec ima profesora ne moze da se promeni (zastita od
+    // slucajne izmene); osoblje (profesor ili admin) salje allowReassign=true.
+    // Ponovna dodela istih vrednosti je uvek ok.
     public void AssignProfessorToSlot(
         int slotIndex, DayOfWeek dayOfWeek, TimeOnly time, Guid professorId, bool allowReassign = false)
     {
@@ -175,7 +238,7 @@ public class Group : AggregateRoot
         var changesExisting = slot.IsAssigned
             && (slot.ProfessorId != professorId || slot.DayOfWeek != dayOfWeek || slot.Time != time);
         if (changesExisting && !allowReassign)
-            throw new GroupsDomainException("This slot already has a professor assigned. Only an admin can change it.");
+            throw new GroupsDomainException("This slot already has a professor assigned and reassigning is not allowed.");
 
         slot.Assign(dayOfWeek, time, professorId);
         AddDomainEvent(new SlotAssigned(Id, slotIndex, professorId));
@@ -217,6 +280,16 @@ public class Group : AggregateRoot
         Status = GroupStatus.Active;
         StartedAt = startedAt;
         UnlockStartsAt = unlockStartsAt ?? startedAt;
+
+        // Grupa pokrenuta bez potvrde (bez planiranog datuma, ili pokrenuta ispod minimuma)
+        // potvrdjuje se ovde, sa startom kao prvim casom - da bi i njeni clanovi dobili uplatnice.
+        if (!ConfirmedAt.HasValue)
+        {
+            PlannedStartAt ??= startedAt;
+            ConfirmedAt = startedAt;
+            AddDomainEvent(new GroupConfirmed(Id));
+        }
+
         AddDomainEvent(new GroupStarted(Id, CourseId));
     }
 
