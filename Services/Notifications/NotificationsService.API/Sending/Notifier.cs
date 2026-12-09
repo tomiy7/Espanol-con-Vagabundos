@@ -1,4 +1,4 @@
-using Messaging;
+﻿using Messaging;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using NotificationsService.API.Data;
@@ -10,8 +10,9 @@ namespace NotificationsService.API.Sending;
 
 // Salje jedan mejl jednom primaocu za jedan dogadjaj, najvise jednom:
 //  1. vec poslato (ili namerno preskoceno) za isti (dogadjaj, primalac, sablon) -> nista;
-//  2. kontakt iz Auth-a; nedostupan Auth -> izuzetak (poruka se ponavlja), nepostojeci
-//     korisnik ili bez mejla -> zapis "Skipped", bez mejla;
+//  2. kontakt iz Auth-a (ili iz samog dogadjaja - knownContact, npr. mejlovi iz Auth-a);
+//     nedostupan Auth -> izuzetak (poruka se ponavlja), nepostojeci korisnik ili bez
+//     mejla -> zapis "Skipped", bez mejla;
 //  3. zapis "Pending", slanje, zapis "Sent". Neuspelo slanje ostaje Pending sa greskom i
 //     izuzetak ide dalje (ponavljanje, pa dead-letter).
 // Ako proces padne izmedju slanja i upisa "Sent", ponovljena poruka salje mejl jos jednom -
@@ -33,7 +34,8 @@ public sealed class Notifier
 
     public async Task NotifyAsync(
         IntegrationEvent integrationEvent, Guid recipientUserId, string template,
-        Func<UserContact, EmailMessage> compose, CancellationToken cancellationToken)
+        Func<UserContact, EmailMessage> compose, CancellationToken cancellationToken,
+        UserContact? knownContact = null)
     {
         var record = await _db.SentNotifications.SingleOrDefaultAsync(n =>
             n.EventId == integrationEvent.EventId && n.RecipientUserId == recipientUserId && n.Template == template,
@@ -46,7 +48,7 @@ public sealed class Notifier
             return;
         }
 
-        var contact = await _users.GetUserContactAsync(recipientUserId, cancellationToken);
+        var contact = knownContact ?? await _users.GetUserContactAsync(recipientUserId, cancellationToken);
 
         if (record is null)
         {

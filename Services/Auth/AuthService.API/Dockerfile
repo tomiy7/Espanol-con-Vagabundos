@@ -8,6 +8,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 COPY ["Services/Auth/AuthService.API/AuthService.API.csproj", "Services/Auth/AuthService.API/"]
+COPY ["BuildingBlocks/Messaging/Messaging.csproj", "BuildingBlocks/Messaging/"]
 RUN dotnet restore "Services/Auth/AuthService.API/AuthService.API.csproj"
 COPY . .
 WORKDIR "/src/Services/Auth/AuthService.API"

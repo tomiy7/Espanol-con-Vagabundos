@@ -24,9 +24,18 @@ services:
       - Jwt__Secret=${JWT_SECRET}
       - Jwt__AccessTokenMinutes=30
       - Jwt__RefreshTokenDays=60
+      # Servisni kljuc: Groups/Notifications citaju korisnike (isti kao AUTH_SERVICE_ADMIN_TOKEN)
+      - ServiceAuth__ApiKey=${AUTH_SERVICE_ADMIN_TOKEN:-}
+      # Mejlovi za potvrdu naloga i novu lozinku: dogadjaji preko RabbitMQ-a (salje Notifications)
+      - RabbitMq__HostName=rabbitmq
+      - RabbitMq__UserName=${RABBITMQ_USER:-coursesite}
+      - RabbitMq__Password=${RABBITMQ_PASSWORD}
       - ASPNETCORE_ENVIRONMENT=Development
     depends_on:
-      - authdb
+      authdb:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
     networks:
       - backend
     
