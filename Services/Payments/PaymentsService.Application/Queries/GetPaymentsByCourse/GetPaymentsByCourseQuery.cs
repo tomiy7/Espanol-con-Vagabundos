@@ -25,9 +25,9 @@ public class GetPaymentsByCourseHandler
         _repository = repository;
     }
 
-    public async Task<List<PaymentByCourseDto>> Handle(GetPaymentsByCourseQuery query)
+    public async Task<List<PaymentByCourseDto>> Handle(GetPaymentsByCourseQuery query, CancellationToken cancellationToken)
     {
-        var payments = await _repository.GetByCourseIdAsync(query.CourseId);
+        var payments = await _repository.GetByCourseIdAsync(query.CourseId, cancellationToken);
 
         return payments
             .OrderByDescending(p => p.CreatedAt)

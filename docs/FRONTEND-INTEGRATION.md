@@ -16,8 +16,9 @@
 | Admin potvrdi uplatu → nastaje upis | Upis postoji pre uplate. Potvrda uplate samo menja status uplate. Neplaćeni se **ne izbacuju** automatski. |
 | Lekcija: `403 NOT_ENROLLED` ako nije kupio | Lekcija se otvara po rasporedu grupe (3 lekcije nedeljno od starta). 🔜2 |
 | Greške `{ "error", "message" }` sa porukom na srpskom | **ProblemDetails sa `code`** (vidi §7). Front mapira `code` na svoju srpsku poruku. |
-| Payments na portu 5004 | 5004 je zauzeo Notifications. Payments dobija **5005**. 🔜3 |
-| Admin potvrđuje uplate, admin unosi akcije | **Profesor i admin** (osoblje) imaju ista prava za uplate i akcije. 🔜3 |
+| Payments na portu 5004 | 5004 je zauzeo Notifications. Payments je na **5005** ✅ |
+| Admin potvrđuje uplate, admin unosi akcije | **Profesor i admin** (osoblje) potvrđuju uplate ✅; akcije 🔜3c |
+| `POST /payments/{id}/confirm` i `/cancel` vraćaju `200 { message }`, greške `{ error, message }` | Vraćaju **`204`** bez tela; greške su ProblemDetails sa `code` (kao Groups). `POST /payments` više ne prima `amount`/`currency` ✅ |
 
 ---
 
@@ -35,22 +36,26 @@
    učenika po Google formi upisuje odgovor iz forme.
    - **Promena pre potvrde grupe:** `PUT /enrollments/{enrollmentId}/payment-plan` `{ "paymentPlan": "Installments" }`
      (svoj upis ili osoblje) → `204`. Posle potvrde grupe: `400` `CANNOT_CHANGE_PAYMENT_PLAN` — tada se menja
-     u Payments-u (dok ništa nije plaćeno) 🔜3.
+     u Payments-u: `PUT /payments/plans/{planId}/kind` (dok ništa nije plaćeno) ✅.
 2. **Profesor postavlja datum prvog časa:** `PUT /groups/{groupId}/planned-start` `{ "plannedStartAt": "2026-12-08T17:00:00Z" }` ✅
    (preporuka: slati sa zonom ili u UTC). `GET /groups/{id}` vraća `plannedStartAt` i `confirmedAt`.
 3. **Grupa je potvrđena** (ima dovoljno članova i datum) → Payments izdaje uplatnicu svakom članu,
-   učenik dobija mejl sa linkom. 🔜3 Grupa koja se pokrene bez planiranog datuma potvrđuje se pri startu
+   ✅ (mejl sa uplatnicom 🔜3b). Grupa koja se pokrene bez planiranog datuma potvrđuje se pri startu
    (datum starta = prvi čas), pa i njeni članovi dobijaju uplatnice ✅.
-4. **Učenik plaća** (uplatnica / IPS QR). Vidi svoje uplate: `GET /payments/my`, PDF: `GET /payments/{id}/slip`. 🔜3
-5. **Osoblje potvrđuje uplatu:** `POST /payments/{id}/confirm`. 🔜3 (sada postoji, samo za admina)
+4. **Učenik plaća** (uplatnica / IPS QR). Vidi svoje uplate i planove: `GET /payments/my`, `GET /payments/plans/mine` ✅;
+   PDF uplatnice: `GET /payments/{id}/slip` ✅.
+5. **Osoblje potvrđuje uplatu:** `POST /payments/{id}/confirm` (profesor ili admin) ✅.
 6. **Profesor pokreće grupu:** `POST /groups/{groupId}/start` ✅ → lekcije se otvaraju 3 nedeljno.
 
 Učenik koji kasnije uđe u već potvrđenu grupu dobija svoju uplatnicu. Ako profesor pomeri datum potvrđene
-grupe, učenici dobijaju mejl, a rokovi neplaćenih rata se pomeraju. 🔜3
+grupe, učenici dobijaju mejl, a rokovi neplaćenih rata se pomeraju ✅.
 
 ## 3. Tok za e-knjigu
 
-`POST /payments` `{ "courseId", "productType": "Ebook", "payerName" }` — **bez `amount`/`currency`**, cenu čita server. 🔜3
+`POST /payments` `{ "courseId", "productType": "Ebook", "payerName" }` — **bez `amount`/`currency`**, cenu čita server ✅.
+- `201` nova uplatnica · `200` već postoji neplaćena za istu e-knjigu (vraća se ona, sa QR-om i PDF-om)
+- `409 ALREADY_OWNED` (već ima kurs ili je e-knjiga plaćena) · `400 COURSE_PAYMENT_IS_AUTOMATIC` (`productType: "Course"`)
+  · `400 INVALID_PAYMENT` (e-knjiga se ne prodaje) · `404 COURSE_NOT_FOUND`
 Kurs uključuje e-knjigu, pa ko ima kurs ne kupuje je posebno.
 
 ---
@@ -126,20 +131,65 @@ Do tada progres ostaje u pregledaču.
 
 ---
 
-## 6. Plaćanja 🔜3 (nacrt, detalji kad krene deo 3)
+## 6. Plaćanja (3a ✅; uplatnica po Obrascu 1 i mejlovi 🔜3b, akcije 🔜3c)
 
-- `GET /payments/my` — uplate učenika: iznos, popust, rok, status (`Pending`, `Completed`, `Overdue`...).
-- `GET /payments/{id}/slip` — PDF uplatnice (Nalog za uplatu, obrazac 1, sa IPS QR kodom). PDF se ne čuva,
-  pravi se na zahtev, pa se uvek može ponovo preuzeti.
-- Plaćanje odjednom ili u dve rate; rokovi od datuma prvog časa.
-- `GET /pricing/quote?courseId=&type=` — cena sa važećom akcijom (za prikaz na sajtu).
-- Akcije (popusti po datumima) i kasnije paketi: unose ih profesor i admin kroz admin panel.
-- **Valuta:** plaća se u **RSD** (IPS QR i uplatnica rade samo u dinarima). Kasnije: prikaz cene i u drugim
-  valutama (npr. €) po srednjem kursu NBS, samo informativno — backend će davati kurs, front preračunava za prikaz.
+Kad je grupa potvrđena, svaki član dobija **plan** (odjednom ili rate) i uplate. Ako cena kursa još nije uneta
+u Directus-u, plan čeka (`status: "AwaitingPrice"`) i uplate nastaju čim se cena unese.
+
+### `GET /payments/my` [prijavljen]
+```json
+[
+  {
+    "id": "guid", "userId": "guid", "courseId": "guid", "productType": "Course",
+    "amount": 4000, "currency": "RSD", "referenceNumber": "261201100000123456", "status": "Pending",
+    "planId": "guid", "enrollmentId": "guid", "installmentNumber": 1,
+    "dueAt": "2026-12-17T17:00:00Z", "isOverdue": false,
+    "createdAt": "2026-12-01T10:00:00Z", "confirmedAt": null
+  }
+]
+```
+`status`: `Pending` · `Completed` · `Cancelled`. `isOverdue` = neplaćeno posle roka (samo oznaka, niko se ne izbacuje).
+Za e-knjigu su `planId`, `installmentNumber` i `dueAt` `null`.
+
+### `GET /payments/plans/mine` [prijavljen]
+Planovi učenika sa uplatama: `kind` (`Full`/`Installments`), `status` (`AwaitingPrice`/`Issued`/`Cancelled`),
+`listPrice`, `discount`, `total`, `paid`, `hasOverdue`, `payments[]`.
+
+### `PUT /payments/plans/{planId}/kind` `{ "kind": "Full" | "Installments" }` [vlasnik ili osoblje]
+Promena posle potvrde grupe → `204`, neplaćene uplate se zamenjuju novim. Deo već plaćen → `409 PLAN_HAS_PAYMENTS`.
+Previše promena (podešavanje `MaxPaymentsPerPlan`, 10 uplatnica po planu) → `400 CANNOT_CHANGE_PLAN`.
+Posle potvrde grupe **izbor plaćanja važi iz Payments-a** (`kind` u planu); `paymentPlan` u Groups-u se tada više ne menja.
+
+### `GET /payments/{id}/slip` [vlasnik ili osoblje] ✅
+PDF uplatnice (`application/pdf`): Nalog za uplatu u rasporedu Obrasca 1 + NBS IPS QR kod za m-banking,
+model **97** i poziv na broj sa kontrolnim brojem, rok za uplatu. Uplatilac = ime i prezime iz tokena.
+- `400 NO_PAYMENT_SLIP` — uplata nije neplaćena (već plaćena ili poništena).
+- `404 PAYMENT_NOT_FOUND` — ne postoji ili je tuđa.
+- `503 PAYMENT_SLIPS_UNAVAILABLE` — račun primaoca nije podešen (`PAYMENT_RECEIVER_ACCOUNT`).
+
+### Osoblje (profesor ili admin)
+- `GET /payments/plans?status=&courseId=&groupId=&needsReview=true&overdue=true` — admin panel.
+- `POST /payments/{id}/confirm` — potvrda po izvodu (poziv na broj). Može i za **poništenu** uplatu (novac stigao
+  posle otkazivanja upisa ili promene načina plaćanja) — tada plan dobija `needsReview: true`.
+  `400 CANNOT_CONFIRM` ako je već potvrđena.
+- `POST /payments/{id}/cancel` — poništavanje neplaćene uplate (učenik može samo svoju neplaćenu e-knjigu).
+- **Pregled:** kad je nešto plaćeno za otkazan upis ili rasformiranu grupu, plan dobija `needsReview: true`
+  i `reviewReason`. Povraćaj ili prenos odlučuju profesori; odluka se beleži:
+  `POST /payments/plans/{planId}/resolve-review` `{ "resolution": "Vraćeno 4000 RSD" }` → `204`.
+
+### Rokovi (podešavanja, ne kod)
+Cela suma i prva rata: 3 dana pre prvog časa; druga rata (50 %): 30 dana posle prvog časa; najmanje 3 dana
+od izdavanja (kasni članovi). Pomeranje prvog časa pomera rokove neplaćenih uplata.
+
+### Kasnije
+- Mejl sa uplatnicom 🔜3b.
+- `GET /pricing/quote?courseId=&type=` — cena sa akcijom; akcije unose profesor i admin 🔜3c.
+- **Valuta:** plaća se u **RSD** (IPS QR i uplatnica rade samo u dinarima). Kasnije prikaz i u drugim
+  valutama po srednjem kursu NBS, samo informativno 🔜3d.
 
 ---
 
-## 7. Greške (Groups sada, Courses 🔜2, Payments 🔜3)
+## 7. Greške (Groups, Courses, Payments)
 
 ```json
 {
@@ -165,7 +215,7 @@ Do tada progres ostaje u pregledaču.
 | Svoji upisi, pristup, lekcije | ✅ | ✅ | ✅ |
 | Grupe: pravljenje, članovi, termini, datum, start, zamrzavanje | | ✅ | ✅ |
 | Zatvaranje grupe, izmena već dodeljenog termina, audit log (`GET /audit`) | | ✅ | ✅ |
-| Potvrda uplate, akcije/popusti 🔜3 | | ✅ | ✅ |
+| Potvrda uplate, pregled planova ✅; akcije/popusti 🔜3c | | ✅ | ✅ |
 
 Profesori imaju ista prava kao admin. Jedina razlika u Groups-u: profesor otvara grupu samo sa sobom kao
 profesorom u terminima, admin može da upiše bilo kog profesora.

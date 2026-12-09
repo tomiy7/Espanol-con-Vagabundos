@@ -224,5 +224,36 @@ services:
     restart: always
     volumes:
       - payments_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d paymentsdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - backend
+
+  # Uplate: slusa dogadjaje Groups-a i izdaje uplatnice (5004 je Notifications).
+  payments.api:
+    container_name: payments.api
+    ports:
+      - "${PAYMENTS_API_PORT:-5005}:8080"
+    environment:
+      - ConnectionStrings__Default=Host=paymentsdb;Port=5432;Database=paymentsdb;Username=postgres;Password=${DB_PASSWORD}
+      - Jwt__Secret=${JWT_SECRET}
+      - CoursesService__BaseUrl=http://courses.api:8080
+      - Payments__Receiver__Account=${PAYMENT_RECEIVER_ACCOUNT:-}
+      - Payments__Receiver__Address=${PAYMENT_RECEIVER_ADDRESS:-}
+      - Payments__Receiver__Pib=${PAYMENT_RECEIVER_PIB:-}
+      - Payments__Receiver__RegistrationNumber=${PAYMENT_RECEIVER_MB:-}
+      - RabbitMq__HostName=rabbitmq
+      - RabbitMq__UserName=${RABBITMQ_USER:-coursesite}
+      - RabbitMq__Password=${RABBITMQ_PASSWORD}
+      # Development: servis sam primenjuje migracije na startu.
+      - ASPNETCORE_ENVIRONMENT=Development
+    depends_on:
+      paymentsdb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     networks:
       - backend

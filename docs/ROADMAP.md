@@ -34,6 +34,8 @@ Poslednja izmena: 2026-11-27
 3. **Payments prerada** — preduslov u Groups-u ✅: izbor plaćanja (`paymentPlan`) pri upisu, promena pre potvrde,
    `Start` potvrđuje grupu bez planiranog datuma. Payments se radi u delovima: 3a jezgro, 3b uplatnica (Obrazac 1,
    IPS QR, model 97) i mejlovi, 3c akcije, 3d kurs valuta.
+   **3a ✅**: planovi iz događaja grupe, rate i rokovi, potvrda (osoblje), pregled za plaćeno-pa-otkazano
+   (odluku donose profesori), e-knjiga sa serverskom cenom, compose (5005), CI.
    Ranije stavke za Payments: — uplatnica iz događaja (iznos sa servera, zaključan pri izdavanju), cela suma ili dve rate,
    rokovi od datuma prvog časa (pomeraju se za neplaćene), blaga strogost (zakasnela = oznaka za osoblje),
    PDF na zahtev u izgledu Naloga za uplatu (Obrazac 1) + NBS IPS QR, testovi, CI, compose.
