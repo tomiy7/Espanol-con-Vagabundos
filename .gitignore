@@ -40,3 +40,9 @@ logs/
 
 # Lokalna docker podesavanja (razlikuju se po racunaru)
 docker-compose.local.yml
+
+# Lokalni Claude skillovi (samo za moj rad)
+.claude/skills/
+.claude/agents/
+.agents/skills/
+skills-lock.json
