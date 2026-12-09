@@ -138,4 +138,18 @@ public sealed class SerbianEmailTemplates : IEmailTemplates
             .Paragraph($"Čestitamo — završen je {Course(course)}! ¡Felicidades!")
             .Paragraph("Hvala što učiš sa nama. Vidimo se na sledećem kursu.")
             .Build("Kurs je završen");
+
+    public EmailMessage EmailConfirmation(string? name, string link, DateTime expiresAtUtc) =>
+        Mail(name)
+            .Paragraph($"Dobro došao/la u {_options.SchoolName}! Još samo jedan korak: potvrdi svoju mejl adresu klikom na dugme ispod.")
+            .Button("Potvrdi mejl adresu", link)
+            .Paragraph($"Link važi do {DateTimeText(expiresAtUtc)}. Ako nisi ti napravio/la nalog, slobodno zanemari ovaj mejl.")
+            .Build("Potvrdi svoju mejl adresu");
+
+    public EmailMessage PasswordReset(string? name, string link, DateTime expiresAtUtc) =>
+        Mail(name)
+            .Paragraph("Stigao nam je zahtev za novu lozinku za tvoj nalog. Klikni na dugme ispod i izaberi novu lozinku.")
+            .Button("Postavi novu lozinku", link)
+            .Paragraph($"Link važi do {DateTimeText(expiresAtUtc)} i može da se iskoristi samo jednom. Ako nisi ti tražio/la novu lozinku, zanemari ovaj mejl — stara lozinka i dalje važi.")
+            .Build("Nova lozinka");
 }

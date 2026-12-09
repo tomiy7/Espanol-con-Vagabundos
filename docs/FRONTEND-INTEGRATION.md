@@ -222,6 +222,25 @@ profesorom u terminima, admin može da upiše bilo kog profesora.
 
 ---
 
+## 8a. Nalog: potvrda mejla i nova lozinka ✅
+
+Mejlove šalje Notifications na osnovu događaja iz Auth-a (`EmailConfirmationRequested`, `PasswordResetRequested`,
+Auth outbox → RabbitMQ). Lokalno se vide na http://localhost:8025. Linkovi u mejlu vode na front:
+`{FRONTEND_BASE_URL}/verify-email?token=…` i `{FRONTEND_BASE_URL}/reset-password?token=…`.
+
+| Ruta | Telo | Odgovor |
+|---|---|---|
+| `POST /auth/register` | kao do sada | **`201 { message, email, emailConfirmationRequired: true }`** — **bez tokena**, korisnik nije prijavljen. Stiže mejl za potvrdu (link važi 24 h). |
+| `POST /auth/login` | kao do sada | Nepotvrđen mejl → **`403 { "error": "EMAIL_NOT_CONFIRMED" }`** (lozinka je bila tačna) → ponuditi „Pošalji ponovo”. |
+| `POST /auth/confirm-email` | `{ "token" }` | `200` + isti odgovor kao login (`accessToken`, `refreshToken`) → korisnik je odmah prijavljen. `400 INVALID_TOKEN`: link ne važi, istekao ili je već iskorišćen. |
+| `POST /auth/resend-confirmation` | `{ "email" }` | Uvek `200` (ne otkriva da li nalog postoji). Novi link poništava stari; najviše jedan mejl u minutu. |
+| `POST /auth/forgot-password` | `{ "email" }` | Uvek `200`. Mejl sa linkom (važi 1 h, jednokratan). |
+| `POST /auth/reset-password` | `{ "token", "password", "confirmPassword" }` | `200` → poslati na prijavu. Ista pravila za lozinku kao pri registraciji (`400` validacija). Odjavljuje sve uređaje i potvrđuje mejl. `400 INVALID_TOKEN`. |
+
+Nalozi napravljeni pre ove promene vode se kao potvrđeni. `GET /auth/admin/users*` vraća i `emailConfirmed`.
+
+---
+
 ## 9. Ostalo iz `API-CONTRACT.md`
 
 - ✅ Groups → Auth putanja za imena (`/auth/admin/users/{id}`) je ispravljena; za imena u lokalnom radu treba

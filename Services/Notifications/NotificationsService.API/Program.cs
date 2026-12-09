@@ -52,7 +52,9 @@ if (rabbitMq.GetValue(nameof(RabbitMqOptions.Enabled), true))
         .AddHandler<GroupBecameReady, GroupBecameReadyHandler>()
         .AddHandler<GroupStarted, GroupStartedHandler>()
         .AddHandler<GroupDissolved, GroupDissolvedHandler>()
-        .AddHandler<FirstLessonRescheduled, FirstLessonRescheduledHandler>();
+        .AddHandler<FirstLessonRescheduled, FirstLessonRescheduledHandler>()
+        .AddHandler<EmailConfirmationRequested, EmailConfirmationRequestedHandler>()
+        .AddHandler<PasswordResetRequested, PasswordResetRequestedHandler>();
 }
 
 var app = builder.Build();
