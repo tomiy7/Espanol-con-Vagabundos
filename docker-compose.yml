@@ -48,6 +48,12 @@ services:
       context: .
       dockerfile: Services/Notifications/NotificationsService.API/Dockerfile
 
+  payments.api:
+    image: payments.api
+    build:
+      context: .
+      dockerfile: Services/Payments/PaymentsService.API/Dockerfile
+
 volumes:
   auth_data:
   courses_data:

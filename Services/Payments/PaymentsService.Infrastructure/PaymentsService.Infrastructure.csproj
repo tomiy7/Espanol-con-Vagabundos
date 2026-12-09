@@ -9,6 +9,7 @@
     <ItemGroup>
       <ProjectReference Include="..\PaymentsService.Application\PaymentsService.Application.csproj" />
       <ProjectReference Include="..\PaymentsService.Domain\PaymentsService.Domain.csproj" />
+      <ProjectReference Include="..\..\..\BuildingBlocks\Messaging\Messaging.csproj" />
     </ItemGroup>
 
     <ItemGroup>
@@ -18,6 +19,7 @@
         <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       </PackageReference>
       <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+      <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.11" />
       <PackageReference Include="QRCoder" Version="1.8.0" />
       <PackageReference Include="QuestPDF" Version="2026.7.3" />
     </ItemGroup>

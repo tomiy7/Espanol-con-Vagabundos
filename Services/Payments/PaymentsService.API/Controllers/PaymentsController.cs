@@ -1,176 +1,266 @@
 ﻿using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using PaymentsService.API.Constants;
 using PaymentsService.API.DTOs;
-using PaymentsService.Application.Commands.CancelPayment;
-using PaymentsService.Application.Commands.ConfirmPayment;
-using PaymentsService.Application.Commands.CreatePayment;
-using PaymentsService.Application.Queries.GetPaymentById;
+using PaymentsService.API.Errors;
+using PaymentsService.Application.Commands;
+using PaymentsService.Application.Interfaces;
+using PaymentsService.Application.Plans;
 using PaymentsService.Application.Queries.GetPaymentsByCourse;
-using PaymentsService.Application.Queries.GetPaymentsByUser;
 using PaymentsService.Application.Queries.GetPendingPayments;
-using PaymentsService.Domain.Exceptions;
+using PaymentsService.Domain.Enums;
+using PaymentsService.Domain.Plans;
+using PaymentsService.Domain.ValueObjects;
 
 namespace PaymentsService.API.Controllers;
 
+// Uplate. Ucenik vidi i menja samo svoje; osoblje (profesor ili admin) potvrdjuje uplate,
+// vidi sve planove i zatvara preglede (povracaj/prenos odlucuju profesori).
 [ApiController]
+[Authorize]
 [Route("payments")]
 public class PaymentsController : ControllerBase
 {
-    private readonly CreatePaymentHandler _createPayment;
-    private readonly ConfirmPaymentHandler _confirmPayment;
-    private readonly CancelPaymentHandler _cancelPayment;
+    private readonly PaymentCommands _commands;
+    private readonly PlanCommands _planCommands;
+    private readonly PlanQueries _queries;
     private readonly GetPendingPaymentsHandler _getPending;
-    private readonly GetPaymentByIdHandler _getById;
-    private readonly GetPaymentsByUserHandler _getByUser;
     private readonly GetPaymentsByCourseHandler _getByCourse;
+    private readonly IQrCodeGenerator _qr;
+    private readonly IPaymentSlipGenerator _slips;
+    private readonly PaymentReceiverOptions _receiver;
     private readonly ILogger<PaymentsController> _logger;
-    
+
     public PaymentsController(
-        CreatePaymentHandler createPayment,
-        ConfirmPaymentHandler confirmPayment,
-        CancelPaymentHandler cancelPayment,
+        PaymentCommands commands,
+        PlanCommands planCommands,
+        PlanQueries queries,
         GetPendingPaymentsHandler getPending,
-        GetPaymentByIdHandler getById,
-        GetPaymentsByUserHandler getByUser,
         GetPaymentsByCourseHandler getByCourse,
+        IQrCodeGenerator qr,
+        IPaymentSlipGenerator slips,
+        IOptions<PaymentReceiverOptions> receiver,
         ILogger<PaymentsController> logger)
     {
-        _createPayment = createPayment;
-        _confirmPayment = confirmPayment;
-        _cancelPayment = cancelPayment;
+        _commands = commands;
+        _planCommands = planCommands;
+        _queries = queries;
         _getPending = getPending;
-        _getById = getById;
-        _getByUser = getByUser;
         _getByCourse = getByCourse;
+        _qr = qr;
+        _slips = slips;
+        _receiver = receiver.Value;
         _logger = logger;
     }
 
-    private bool TryGetUserId(out Guid userId)
-    {
-        var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        return Guid.TryParse(claim, out userId);
-    }
+    // Id korisnika se uvek cita iz validiranog JWT-a, nikad iz tela zahteva.
+    private Guid CurrentUserId =>
+        Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) && id != Guid.Empty
+            ? id
+            : throw new UnauthorizedAccessException("The token does not contain a valid user id.");
 
+    private bool IsStaff => User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Professor);
+
+    // Samo e-knjiga. Ako vec postoji neplacena uplata za istu e-knjigu, vraca se ona (200).
     [HttpPost]
-    [Authorize]
-    [ProducesResponseType(StatusCodes.Status201Created)]
-    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> Create(CreatePaymentRequest request)
+    [ErrorCode(ErrorCodes.InvalidPayment)]
+    [ProducesResponseType<EbookPaymentResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<EbookPaymentResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Create(CreatePaymentRequest request, CancellationToken cancellationToken)
     {
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
+        if (request.ProductType == ProductType.Course)
+            return Problem(StatusCodes.Status400BadRequest, ErrorCodes.CoursePaymentIsAutomatic,
+                "Course payment slips are issued automatically when the group is confirmed.");
 
-        try
-        {
-            var result = await _createPayment.Handle(new CreatePaymentCommand(
-                userId, request.PayerName, request.CourseId, request.ProductType, request.Amount, request.Currency));
-            
-            _logger.LogInformation(
-                "Payment created: {PaymentId}, reference {ReferenceNumber}, user {UserId}",
-                result.PaymentId, result.ReferenceNumber, userId);
+        if (request.CourseId is not { } courseId || courseId == Guid.Empty)
+            return Problem(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "courseId is required.");
 
-            return StatusCode(201, new
-            {
-                paymentId = result.PaymentId,
-                referenceNumber = result.ReferenceNumber,
-                qrCodeImageBase64 = Convert.ToBase64String(result.QrCodeImage),
-                uplatnicaPdfBase64 = Convert.ToBase64String(result.PaymentSlipPdf)
-            });
-        }
-        catch (PaymentsDomainException e)
-        {
-            _logger.LogWarning("Payment creation failed.");
-            return BadRequest(new ErrorResponse { Error = "INVALID_PAYMENT", Message = e.Message });
-        }
+        if (ReceiverNotConfigured() is { } notConfigured)
+            return notConfigured;
+
+        var userId = CurrentUserId;
+        var result = await _commands.Handle(new CreateEbookPaymentCommand(userId, courseId, request.PayerName), cancellationToken);
+        var payment = result.Payment;
+        var (qr, pdf) = Slip(payment, result.Purpose, PayerName(request.PayerName));
+
+        _logger.LogInformation("Ebook payment {PaymentId} for user {UserId} (existing: {Existing})",
+            payment.Id, userId, result.AlreadyExisted);
+
+        var body = new EbookPaymentResponse(payment.Id, payment.ReferenceNumber, payment.Amount.Amount,
+            payment.Amount.Currency, Convert.ToBase64String(qr), Convert.ToBase64String(pdf));
+        return result.AlreadyExisted ? Ok(body) : StatusCode(StatusCodes.Status201Created, body);
     }
-    
-    // just admin
-    [HttpPost("{paymentId}/confirm")]
-    [Authorize(Roles = Roles.Admin)]
+
+    // Uplatnica (PDF, Nalog za uplatu + IPS QR) za neplacenu uplatu - kurs ili e-knjiga.
+    [HttpGet("{paymentId:guid}/slip")]
+    [ErrorCode(ErrorCodes.NoSlip)]
+    [Produces("application/pdf")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> Confirm(Guid paymentId)
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> GetSlip(Guid paymentId, CancellationToken cancellationToken)
     {
-        if (!TryGetUserId(out var adminUserId))
-            return Unauthorized();
+        if (ReceiverNotConfigured() is { } notConfigured)
+            return notConfigured;
 
-        try
-        {
-            await _confirmPayment.Handle(new ConfirmPaymentCommand(paymentId, adminUserId));
-            _logger.LogInformation("Payment confirmed: {PaymentId} by admin {AdminId}", paymentId, adminUserId);
-            return Ok(new { message = "Payment confirmed" });
-        }
-        catch (PaymentsDomainException e)
-        {
-            _logger.LogWarning("Payment confirmation failed.");
-            return BadRequest(new ErrorResponse { Error = "CANNOT_CONFIRM", Message = e.Message });
-        }
+        var userId = CurrentUserId;
+        var found = await _queries.ForSlip(new GetPaymentByIdQuery(paymentId, userId, IsStaff), cancellationToken);
+        if (found is not { } slip)
+            return Problem(StatusCodes.Status404NotFound, "PAYMENT_NOT_FOUND", "Payment does not exist.");
+
+        // Ime uplatioca iz tokena vlasnika; osoblje dobija prazno polje (popunjava se rukom).
+        var payerName = slip.Payment.UserId == userId ? PayerName(null) : string.Empty;
+        var (_, pdf) = Slip(slip.Payment, slip.Purpose, payerName);
+        return File(pdf, "application/pdf", $"uplatnica-{slip.Payment.ReferenceNumber}.pdf");
     }
 
-    [HttpPost("{paymentId}/cancel")]
-    [Authorize]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> Cancel(Guid paymentId)
+    private (byte[] Qr, byte[] Pdf) Slip(Domain.Entities.Payment payment, string purpose, string payerName)
     {
-        try
-        {
-            await _cancelPayment.Handle(new CancelPaymentCommand(paymentId));
-            _logger.LogInformation("Payment cancelled: {PaymentId}", paymentId);
-            return Ok(new { message = "Payment cancelled" });
-        }
-        catch (PaymentsDomainException e)
-        {
-            _logger.LogWarning("Payment cancelation failed.");
-            return BadRequest(new ErrorResponse { Error = "CANNOT_CANCEL", Message = e.Message });
-        }
+        var data = new PaymentSlipData(
+            Mod97.NormalizeAccount(_receiver.Account)!, _receiver.Name, _receiver.Address, payerName,
+            payment.Amount.Amount, payment.Amount.Currency, PaymentReceiverOptions.PaymentCode,
+            Domain.Entities.Payment.ReferenceModel, payment.ReferenceNumber, purpose, payment.DueAt,
+            _receiver.Pib, _receiver.RegistrationNumber);
+        var qr = _qr.GenerateIpsQrCode(data);
+        return (qr, _slips.GeneratePaymentSlipPdf(data, qr));
     }
-    
-    [HttpGet("pending")]
-    [Authorize(Roles = $"{Roles.Admin},{Roles.Professor}")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetPending()
-    {
-        var pending = await _getPending.Handle(new GetPendingPaymentsQuery());
-        return Ok(pending);
-    }
-    
-    // My payments
+
+    // Bez racuna primaoca uplatnica nema smisla (QR ne bi radio).
+    private ObjectResult? ReceiverNotConfigured() =>
+        Mod97.NormalizeAccount(_receiver.Account) is null
+            ? Problem(StatusCodes.Status503ServiceUnavailable, ErrorCodes.ReceiverNotConfigured,
+                "Payment slips are not available right now.")
+            : null;
+
+    // Uneto ime ili ime i prezime iz tokena (Auth ih upisuje kao "firstName" i "lastName").
+    private string PayerName(string? entered) =>
+        !string.IsNullOrWhiteSpace(entered)
+            ? entered.Trim()
+            : $"{User.FindFirstValue("firstName")} {User.FindFirstValue("lastName")}".Trim();
+
     [HttpGet("my")]
-    [Authorize]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> GetMyPayments()
-    {
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
+    [ProducesResponseType<List<PaymentDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetMyPayments(CancellationToken cancellationToken) =>
+        Ok(await _queries.MyPayments(CurrentUserId, cancellationToken));
 
-        var payments = await _getByUser.Handle(new GetPaymentsByUserQuery(userId));
-        return Ok(payments);
-    }
-    
-    [HttpGet("course/{courseId}")]
-    [Authorize(Roles = $"{Roles.Admin},{Roles.Professor}")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetByCourse(Guid courseId)
+    // Planovi placanja kursa (i oni koji jos cekaju cenu).
+    [HttpGet("plans/mine")]
+    [ProducesResponseType<List<PlanDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetMyPlans(CancellationToken cancellationToken) =>
+        Ok(await _queries.MyPlans(CurrentUserId, cancellationToken));
+
+    // Admin panel: planovi sa filterima (npr. needsReview=true, overdue=true).
+    [HttpGet("plans")]
+    [Authorize(Roles = Roles.Staff)]
+    [ProducesResponseType<List<PlanDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPlans(
+        [FromQuery] PlanStatus? status, [FromQuery] Guid? courseId, [FromQuery] Guid? groupId,
+        [FromQuery] bool? needsReview, [FromQuery] bool overdue = false, CancellationToken cancellationToken = default) =>
+        Ok(await _queries.Search(new PlanFilter(status, courseId, groupId, needsReview), overdue, cancellationToken));
+
+    // Odjednom <-> rate posle potvrde grupe, dok nista nije placeno.
+    [HttpPut("plans/{planId:guid}/kind")]
+    [ErrorCode(ErrorCodes.CannotChangePlan)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ChangePlanKind(Guid planId, ChangePlanKindRequest request, CancellationToken cancellationToken)
     {
-        var payments = await _getByCourse.Handle(new GetPaymentsByCourseQuery(courseId));
-        return Ok(payments);
+        await _planCommands.Handle(new ChangePlanKindCommand(planId, CurrentUserId, IsStaff, request.Kind), cancellationToken);
+        return NoContent();
     }
 
-    [HttpGet("{paymentId}")]
-    [Authorize]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetById(Guid paymentId)
+    // Profesor belezi odluku za placen otkazan upis / rasformiranu grupu (povracaj ili prenos).
+    [HttpPost("plans/{planId:guid}/resolve-review")]
+    [Authorize(Roles = Roles.Staff)]
+    [ErrorCode(ErrorCodes.CannotResolveReview)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ResolveReview(Guid planId, ResolveReviewRequest request, CancellationToken cancellationToken)
     {
-        var payment = await _getById.Handle(new GetPaymentByIdQuery(paymentId));
-        if (payment == null)
-            return NotFound(new ErrorResponse { Error = "PAYMENT_NOT_FOUND", Message = "Payment does not exist" });
-
-        return Ok(payment);
+        await _planCommands.Handle(new ResolvePlanReviewCommand(planId, CurrentUserId, request.Resolution), cancellationToken);
+        return NoContent();
     }
+
+    [HttpPost("{paymentId:guid}/confirm")]
+    [Authorize(Roles = Roles.Staff)]
+    [ErrorCode(ErrorCodes.CannotConfirm)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Confirm(Guid paymentId, CancellationToken cancellationToken)
+    {
+        var staffId = CurrentUserId;
+        await _commands.Handle(new ConfirmPaymentCommand(paymentId, staffId), cancellationToken);
+        _logger.LogInformation("Payment {PaymentId} confirmed by {StaffId}", paymentId, staffId);
+        return NoContent();
+    }
+
+    [HttpPost("{paymentId:guid}/cancel")]
+    [ErrorCode(ErrorCodes.CannotCancel)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Cancel(Guid paymentId, CancellationToken cancellationToken)
+    {
+        await _commands.Handle(new CancelPaymentCommand(paymentId, CurrentUserId, IsStaff), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpGet("pending")]
+    [Authorize(Roles = Roles.Staff)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPending(CancellationToken cancellationToken) =>
+        Ok(await _getPending.Handle(new GetPendingPaymentsQuery(), cancellationToken));
+
+    [HttpGet("course/{courseId:guid}")]
+    [Authorize(Roles = Roles.Staff)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetByCourse(Guid courseId, CancellationToken cancellationToken) =>
+        Ok(await _getByCourse.Handle(new GetPaymentsByCourseQuery(courseId), cancellationToken));
+
+    // Vlasnik ili osoblje; tudja uplata = 404 (ne otkriva se da postoji).
+    [HttpGet("{paymentId:guid}")]
+    [ProducesResponseType<PaymentDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetById(Guid paymentId, CancellationToken cancellationToken)
+    {
+        var payment = await _queries.PaymentById(new GetPaymentByIdQuery(paymentId, CurrentUserId, IsStaff), cancellationToken);
+        return payment is null
+            ? Problem(StatusCodes.Status404NotFound, "PAYMENT_NOT_FOUND", "Payment does not exist.")
+            : Ok(payment);
+    }
+
+    private ObjectResult Problem(int status, string code, string detail)
+    {
+        var problem = ProblemDetailsFactory.CreateProblemDetails(HttpContext, status, detail: detail);
+        problem.Extensions["code"] = code;
+        return new ObjectResult(problem) { StatusCode = status, ContentTypes = { "application/problem+json" } };
+    }
+}
+
+// Racun, naziv i adresa primaoca uplate (podesavanja, ne kod). Racun: 18 cifara ili
+// "160-0000000012345-67"; prazan = uplatnice nisu dostupne (503), neispravan = servis ne startuje.
+public sealed class PaymentReceiverOptions
+{
+    public const string SectionName = "Payments:Receiver";
+
+    // Sifra placanja 289: transakcije po nalogu gradjana (bezgotovinski, kao u m-bankingu).
+    public const string PaymentCode = "289";
+
+    public string Account { get; set; } = string.Empty;
+    public string Name { get; set; } = "Español con Vagabundos";
+    public string Address { get; set; } = string.Empty;
+
+    // Za info traku na vrhu uplatnice (opciono).
+    public string Pib { get; set; } = string.Empty;
+    public string RegistrationNumber { get; set; } = string.Empty;
+
+    public bool IsValid() => string.IsNullOrWhiteSpace(Account) || Mod97.NormalizeAccount(Account) is not null;
 }
