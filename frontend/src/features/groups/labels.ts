@@ -1,4 +1,4 @@
-import type { DayOfWeek, EnrollmentStatus, GroupStatus, GroupType } from "../../lib/api/groups";
+import type { DayOfWeek, EnrollmentStatus, GroupStatus, GroupType, PaymentPlan } from "../../lib/api/groups";
 import { errorText } from "../../components/PanelState";
 
 // Groups jos nije konacan: nepoznat status/tip prikazujemo kao "Nepoznato", ne pucamo.
@@ -54,6 +54,15 @@ const ENROLLMENT_STATUS_LABELS: Record<EnrollmentStatus, string> = {
     Frozen: "Zamrznut",
 };
 
+export const PAYMENT_PLANS: { value: PaymentPlan; label: string; hint: string }[] = [
+    { value: "Full", label: "Odjednom", hint: "Cela suma jednom uplatnicom." },
+    { value: "Installments", label: "Na rate", hint: "Dve rate; rokove dobijaš mejlom kad se grupa potvrdi." },
+];
+
+export function paymentPlanLabel(plan: string) {
+    return PAYMENT_PLANS.find((p) => p.value === plan)?.label ?? UNKNOWN;
+}
+
 export function groupTypeLabel(type: string) {
     return GROUP_TYPE_LABELS[type as GroupType] ?? UNKNOWN;
 }
@@ -84,6 +93,8 @@ const GROUPS_ERROR_MESSAGES: Record<string, string> = {
     CANNOT_ASSIGN: "Termin ne može da se dodeli.",
     CANNOT_START: "Grupa ne može da se pokrene.",
     CANNOT_COMPLETE: "Grupa ne može da se završi.",
+    CANNOT_SCHEDULE: "Datum ne može da se postavi: mora biti u budućnosti (najviše godinu dana), a grupa još nije počela.",
+    CANNOT_CHANGE_PAYMENT_PLAN: "Način plaćanja više ne može da se promeni ovde jer je grupa potvrđena. Javi nam se preko kontakt forme.",
     ENROLLMENT_NOT_FOUND: "Upis nije pronađen.",
     GROUP_NOT_FOUND: "Grupa nije pronađena.",
     INVITATION_NOT_FOUND: "Pozivnica nije pronađena.",

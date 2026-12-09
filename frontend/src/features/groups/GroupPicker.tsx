@@ -8,8 +8,8 @@ import { useState } from "react";
 import { useAuth } from "../../hooks/useAuth";
 import { useAsync } from "../../hooks/useAsync";
 import { ApiError } from "../../lib/api/http";
-import { getAvailableGroups, getMyEnrollments, joinGroup, type GroupSummary } from "../../lib/api/groups";
-import { dayLabel, formatDate, groupsErrorText, timeLabel } from "./labels";
+import { getAvailableGroups, getMyEnrollments, joinGroup, type GroupSummary, type PaymentPlan } from "../../lib/api/groups";
+import { dayLabel, formatDate, groupsErrorText, PAYMENT_PLANS, paymentPlanLabel, timeLabel } from "./labels";
 
 async function loadGroups(courseId: string) {
     const [groups, mine] = await Promise.all([getAvailableGroups(courseId), getMyEnrollments()]);
@@ -79,16 +79,18 @@ export default function GroupPicker({ courseId, courseName }: { courseId: string
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [joined, setJoined] = useState(false);
+    const [paymentPlan, setPaymentPlan] = useState<PaymentPlan>("Full");
 
     async function handleJoin(group: GroupSummary) {
         const slots = group.slots.map((s) => `${dayLabel(s.dayOfWeek)} ${timeLabel(s.time)}`).join(", ");
-        if (!window.confirm(`Prijaviti se u grupu za ${courseName} (${slots})?`)) return;
+        const plan = paymentPlanLabel(paymentPlan).toLowerCase();
+        if (!window.confirm(`Prijaviti se u grupu za ${courseName} (${slots}), plaćanje ${plan}?`)) return;
 
         setBusy(true);
         setError("");
 
         try {
-            await joinGroup(group.id);
+            await joinGroup(group.id, paymentPlan);
             setJoined(true);
         } catch (err) {
             setError(joinErrorText(err));
@@ -153,6 +155,37 @@ export default function GroupPicker({ courseId, courseName }: { courseId: string
                 <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                     {error}
                 </p>
+            )}
+
+            {groups.length > 0 && (
+                <fieldset className="mb-5">
+                    <legend className="text-sm font-semibold text-zinc-900">Način plaćanja</legend>
+                    <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                        {PAYMENT_PLANS.map((option) => {
+                            const selected = paymentPlan === option.value;
+                            return (
+                                <label
+                                    key={option.value}
+                                    className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm transition ${selected ? "border-purple-400 bg-purple-50" : "border-zinc-200 bg-white hover:border-purple-200"}`}
+                                >
+                                    <input
+                                        type="radio"
+                                        name="payment-plan"
+                                        value={option.value}
+                                        checked={selected}
+                                        onChange={() => setPaymentPlan(option.value)}
+                                        className="mt-1 accent-purple-600"
+                                    />
+                                    <span>
+                                        <span className="block font-semibold text-zinc-900">{option.label}</span>
+                                        <span className="block text-zinc-500">{option.hint}</span>
+                                    </span>
+                                </label>
+                            );
+                        })}
+                    </div>
+                    <p className="mt-2 text-xs text-zinc-500">Izbor možeš da promeniš u „Moji kursevi” dok se grupa ne potvrdi.</p>
+                </fieldset>
             )}
 
             {groups.length === 0 ? (

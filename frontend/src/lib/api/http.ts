@@ -1,7 +1,7 @@
 // Zajednicki poziv ka backend servisima: adresa, token, citanje gresaka.
 // Svi novi pozivi (placanja, moji kursevi, lekcije, progres) idu preko apiRequest.
 
-import { API_URLS, type ApiService } from "./config";
+import { getApiBaseUrl, type ApiService } from "./config";
 import { clearTokens, getAccessToken } from "../auth/tokens";
 
 export class ApiError extends Error {
@@ -103,7 +103,7 @@ export async function apiRequest<T>(
     options: ApiRequestOptions = {}
 ): Promise<T> {
     const { body, headers = {}, auth = false, ...init } = options;
-    const baseUrl = API_URLS[service];
+    const baseUrl = getApiBaseUrl(service);
 
     if (!baseUrl) {
         throw new ApiError(`Adresa servisa "${service}" nije podešena.`, 0);

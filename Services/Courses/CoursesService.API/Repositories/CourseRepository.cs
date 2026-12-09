@@ -20,11 +20,13 @@ public class CourseRepository : ICourseRepository
     public Task<Course?> GetPublishedBySlugWithLessonsAsync(string slug, CancellationToken cancellationToken) =>
         _context.Courses.AsNoTracking()
             .Include(c => c.Lessons.Where(l => l.IsPublished && l.IsVisible))
+                .ThenInclude(l => l.Sections)
             .FirstOrDefaultAsync(c => c.Slug == slug && c.IsPublished, cancellationToken);
 
     public Task<Course?> GetPublishedByIdWithLessonsAsync(Guid id, CancellationToken cancellationToken) =>
         _context.Courses.AsNoTracking()
             .Include(c => c.Lessons.Where(l => l.IsPublished && l.IsVisible))
+                .ThenInclude(l => l.Sections)
             .FirstOrDefaultAsync(c => c.Id == id && c.IsPublished, cancellationToken);
 
     public Task<Course?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>

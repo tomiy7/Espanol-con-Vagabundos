@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Za Docker: build pravi .next/standalone sa server.js i samo potrebnim paketima.
+  output: "standalone",
 };
 
 export default nextConfig;

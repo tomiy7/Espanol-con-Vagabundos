@@ -135,6 +135,24 @@ export default function Footer() {
                                 Kursevi
                             </Link>
                         </li>
+
+                        <li>
+                            <Link
+                                href="/uslovi-koriscenja"
+                                className="transition hover:underline"
+                            >
+                                Uslovi korišćenja
+                            </Link>
+                        </li>
+
+                        <li>
+                            <Link
+                                href="/politika-privatnosti"
+                                className="transition hover:underline"
+                            >
+                                Politika privatnosti
+                            </Link>
+                        </li>
                     </ul>
                 </div>
 

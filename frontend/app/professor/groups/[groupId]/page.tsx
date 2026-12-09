@@ -17,6 +17,7 @@ import {
 import { getUserById, getUserDisplayName, type UserDetail } from "../../../../src/lib/api/auth";
 import { getCourseOptions } from "../../../../src/lib/api/courses";
 import { getGroup } from "../../../../src/lib/api/groups";
+import PlannedStartForm from "../../../../src/features/groups/PlannedStartForm";
 
 /** Kontakti polaznika iz Auth-a; ako neki ne stigne, ostali se i dalje prikazuju. */
 async function loadContacts(userIds: string[]) {
@@ -102,6 +103,12 @@ export default function ProfessorGroupPage() {
                                 );
                             })}
                         </ul>
+
+                        <PlannedStartForm
+                            key={data.plannedStartAt ?? "none"}
+                            group={data}
+                            onSaved={group.reload}
+                        />
                     </div>
 
                     <div className="rounded-3xl border border-zinc-200 bg-white p-6 sm:p-8">

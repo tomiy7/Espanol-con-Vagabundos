@@ -4,14 +4,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import GroupPicker from "../../src/features/groups/GroupPicker";
+import { coursePriceLabel, formatRsd, getCourses, type CourseListItem } from "../../src/lib/api/courses";
 
-type Course = {
-    id: string;
-    name: string;
-    price: string | number;
-    thumbnail?: string | null;
-    is_published: boolean;
-};
+type Course = CourseListItem;
 
 type EnrollmentType = "individual" | "pair" | "group";
 
@@ -62,23 +57,8 @@ function EnrollmentContent() {
 
         async function loadCourses() {
             try {
-                const directusUrl = process.env.NEXT_PUBLIC_DIRECTUS_URL;
-                if (!directusUrl) {
-                    throw new Error("Directus adresa nije podešena.");
-                }
-
-                const response = await fetch(
-                    `${directusUrl}/items/courses?filter[is_published][_eq]=true&fields=id,name,price,thumbnail,is_published&sort=name`,
-                    { cache: "no-store" }
-                );
-
-                if (!response.ok) {
-                    throw new Error("Kursevi trenutno nisu dostupni.");
-                }
-
-                const result = await response.json();
+                const publishedCourses = await getCourses();
                 if (active) {
-                    const publishedCourses: Course[] = Array.isArray(result.data) ? result.data : [];
                     setCourses(publishedCourses);
                     setSelectedCourseId((current) => {
                         if (current && publishedCourses.some((course) => course.id === current)) return current;
@@ -154,7 +134,7 @@ function EnrollmentContent() {
                                     >
                                         <span className="min-w-0">
                                             <span className="block font-semibold text-zinc-900">{course.name}</span>
-                                            <span className="mt-1 block text-sm text-zinc-500">{Number(course.price).toLocaleString("sr-RS")} €</span>
+                                            <span className="mt-1 block text-sm text-zinc-500">{coursePriceLabel(course.prices)}</span>
                                         </span>
                                         <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs ${selected ? "border-purple-600 bg-purple-600 text-white" : "border-zinc-300 text-transparent"}`}>✓</span>
                                     </button>
@@ -188,6 +168,12 @@ function EnrollmentContent() {
                                     <span className="block text-lg font-semibold text-zinc-900">{option.title}</span>
                                     <span className="mt-1 block text-sm font-medium text-purple-700">{option.subtitle}</span>
                                     <span className="mt-3 block text-sm leading-6 text-zinc-500">{option.description}</span>
+                                    {selectedCourse?.prices[option.id] != null && (
+                                        <span className="mt-4 block text-base font-semibold text-zinc-900">
+                                            {formatRsd(selectedCourse.prices[option.id] as number)}
+                                            <span className="text-sm font-normal text-zinc-500"> po osobi</span>
+                                        </span>
+                                    )}
                                 </button>
                             );
                         })}

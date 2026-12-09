@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
 import type { Lesson } from "./page";
 import {
@@ -10,19 +10,6 @@ import {
 } from "../../../src/features/progress/hooks/useLessonProgress";
 import { useCourseAccess } from "../../../src/features/groups/useCourseAccess";
 import CourseAccessBanner from "../../../src/features/groups/CourseAccessBanner";
-
-type DirectusSection = {
-    id: string | number;
-    lesson_id: string | number | { id: string | number };
-};
-
-function getLessonId(value: DirectusSection["lesson_id"]): string {
-    if (typeof value === "object" && value !== null) {
-        return String(value.id);
-    }
-
-    return String(value);
-}
 
 function ProgressBar({ percentage }: { percentage: number }) {
     return (
@@ -49,83 +36,11 @@ export default function CourseLessonsList({
     lessons: Lesson[];
     courseId: string;
 }) {
-    const [lessonSections, setLessonSections] =
-        useState<LessonSectionsMap>({});
-
-    const [sectionsLoading, setSectionsLoading] = useState(true);
-
-    const lessonIdsKey = useMemo(
-        () => lessons.map((lesson) => lesson.id).sort().join(","),
+    // ID-jevi sekcija stizu uz listu lekcija (GET /courses/{id}), bez sadrzaja.
+    const lessonSections = useMemo<LessonSectionsMap>(
+        () => Object.fromEntries(lessons.map((lesson) => [lesson.id, lesson.sectionIds])),
         [lessons]
     );
-
-    useEffect(() => {
-        let cancelled = false;
-
-        async function loadSectionIds() {
-            if (!lessonIdsKey) {
-                setLessonSections({});
-                setSectionsLoading(false);
-                return;
-            }
-
-            setSectionsLoading(true);
-
-            try {
-                const params = new URLSearchParams({
-                    "filter[lesson_id][_in]": lessonIdsKey,
-                    fields: "id,lesson_id",
-                    limit: "-1",
-                });
-
-                const response = await fetch(
-                    `${process.env.NEXT_PUBLIC_DIRECTUS_URL}/items/sections?${params}`
-                );
-
-                if (!response.ok) {
-                    throw new Error("Failed to load sections");
-                }
-
-                const json = await response.json();
-
-                const nextMap: LessonSectionsMap = Object.fromEntries(
-                    lessons.map((lesson) => [lesson.id, []])
-                );
-
-                for (const section of (json.data ?? []) as DirectusSection[]) {
-                    const lessonId = getLessonId(section.lesson_id);
-
-                    if (nextMap[lessonId]) {
-                        nextMap[lessonId].push(String(section.id));
-                    }
-                }
-
-                if (!cancelled) {
-                    setLessonSections(nextMap);
-                }
-            } catch (error) {
-                console.error("Error loading lesson sections:", error);
-
-                if (!cancelled) {
-                    setLessonSections(
-                        Object.fromEntries(
-                            lessons.map((lesson) => [lesson.id, []])
-                        )
-                    );
-                }
-            } finally {
-                if (!cancelled) {
-                    setSectionsLoading(false);
-                }
-            }
-        }
-
-        void loadSectionIds();
-
-        return () => {
-            cancelled = true;
-        };
-    }, [lessonIdsKey, lessons]);
 
     const {
         lessonProgressById,
@@ -138,7 +53,7 @@ export default function CourseLessonsList({
         canTrackProgress,
     } = useLessonProgress(courseId, lessonSections);
 
-    const isLoading = sectionsLoading || loading;
+    const isLoading = loading;
     const { state: accessState, isLocked } = useCourseAccess(courseId);
 
     return (

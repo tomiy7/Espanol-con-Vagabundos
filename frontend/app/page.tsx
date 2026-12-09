@@ -1,4 +1,5 @@
 
+import { getApiBaseUrl } from "../src/lib/api/config";
 import Link from "next/link";
 
 type ListItem = {
@@ -29,7 +30,7 @@ type Homepage = {
 
 async function getHomepage(): Promise<Homepage> {
     const res = await fetch(
-        `${process.env.NEXT_PUBLIC_DIRECTUS_URL}/items/homepage`,
+        `${getApiBaseUrl("directus")}/items/homepage`,
         {
             cache: "no-store",
         }

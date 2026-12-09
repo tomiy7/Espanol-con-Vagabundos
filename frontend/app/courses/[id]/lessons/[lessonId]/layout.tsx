@@ -1,27 +1,20 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { getCourse } from "../../../../../src/lib/api/courses";
 
-// Naslov taba = naslov lekcije iz Directus-a (dinamicki, nista hardkodirano)
+// Naslov taba = naslov lekcije (dinamicki, nista hardkodirano)
 export async function generateMetadata({
                                            params,
                                        }: {
     params: Promise<{ id: string; lessonId: string }>;
 }): Promise<Metadata> {
-    const { lessonId } = await params;
+    const { id, lessonId } = await params;
 
     try {
-        const res = await fetch(
-            `${process.env.NEXT_PUBLIC_DIRECTUS_URL}/items/lessons/${lessonId}?fields=title`,
-            { cache: "no-store" }
-        );
+        const course = await getCourse(id);
+        const lesson = course?.lessons.find((item) => item.id === lessonId);
 
-        if (!res.ok) {
-            return { title: "Lekcija" };
-        }
-
-        const json = await res.json();
-
-        return { title: json.data?.title ?? "Lekcija" };
+        return { title: lesson?.title ?? "Lekcija" };
     } catch {
         return { title: "Lekcija" };
     }

@@ -1,8 +1,8 @@
 "use client";
 
 // Da li trenutni korisnik sme da vidi lekcije kursa (Groups: GET /enrollments/access).
-// Osoblje (profesor/admin) vidi sve. Ovo je za PRIKAZ (katanci); pravu zastitu sadrzaja
-// tek treba dodati (docs/later/protected-lessons.patch).
+// Osoblje (profesor/admin) vidi sve. Ovo je za PRIKAZ (katanci); sadrzaj stiti CoursesService
+// (GET /courses/lessons/{id} proverava upis i otkljucane lekcije).
 
 import { useAuth } from "../../hooks/useAuth";
 import { useAsync } from "../../hooks/useAsync";

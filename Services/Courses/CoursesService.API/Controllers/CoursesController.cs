@@ -105,7 +105,8 @@ public class CoursesController : ApiControllerBase
                 Id = l.Id,
                 Title = l.Title,
                 Order = l.Order,
-                RecordingUrlDate = l.RecordingUrlDate
+                RecordingUrlDate = l.RecordingUrlDate,
+                SectionIds = l.Sections.OrderBy(s => s.Order).ThenBy(s => s.Id).Select(s => s.Id).ToList()
             }).ToList()
         };
 

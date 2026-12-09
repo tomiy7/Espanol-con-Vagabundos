@@ -16,6 +16,7 @@ import {
     groupsErrorText,
     timeLabel,
 } from "../../../../src/features/groups/labels";
+import PlannedStartForm from "../../../../src/features/groups/PlannedStartForm";
 import { getUserDisplayName } from "../../../../src/lib/api/auth";
 import {
     addGroupMember,
@@ -183,6 +184,12 @@ export default function AdminGroupPage() {
                                 </li>
                             ))}
                         </ul>
+
+                        <PlannedStartForm
+                            key={data.plannedStartAt ?? "none"}
+                            group={data}
+                            onSaved={group.reload}
+                        />
 
                         {canStart && (
                             <button

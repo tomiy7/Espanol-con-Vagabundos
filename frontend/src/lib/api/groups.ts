@@ -12,6 +12,8 @@ export type DayOfWeek =
 export type GroupType = "Individual" | "Pair" | "Group";
 export type GroupStatus = "Forming" | "Ready" | "Active" | "Completed" | "Dissolved";
 export type EnrollmentStatus = "Searching" | "Ready" | "Active" | "Completed" | "Cancelled" | "Frozen";
+/** Odjednom ili na rate; bira se pri upisu, menja se dok grupa nije potvrdjena. */
+export type PaymentPlan = "Full" | "Installments";
 
 export type Slot = {
     slotIndex: number;
@@ -42,6 +44,10 @@ export type GroupMember = {
 
 export type GroupDetail = Omit<GroupSummary, "memberCount"> & {
     startedAt: string | null;
+    /** Planirani datum prvog casa (postavlja profesor/admin pre starta). */
+    plannedStartAt: string | null;
+    /** Grupa je potvrdjena (dovoljno clanova + datum): izdaju se uplatnice. */
+    confirmedAt: string | null;
     members: GroupMember[];
 };
 
@@ -141,6 +147,7 @@ export type MyEnrollment = {
     courseName: string | null;
     type: EnrollmentType;
     status: EnrollmentStatus;
+    paymentPlan: PaymentPlan;
     groupId: string | null;
     createdAt: string;
     activatedAt: string | null;
@@ -179,10 +186,28 @@ export function getAvailableGroups(courseId: string) {
 }
 
 /** Ucenik ulazi u otvorenu grupu. 400 ako se grupa u medjuvremenu popunila. */
-export function joinGroup(groupId: string) {
+export function joinGroup(groupId: string, paymentPlan: PaymentPlan = "Full") {
     return apiRequest<{ enrollmentId: string; groupId: string }>("groups", "/enrollments/group", {
         method: "POST",
-        body: { groupId },
+        body: { groupId, paymentPlan },
+        auth: true,
+    });
+}
+
+/** Svoj upis (ili osoblje). 400 CANNOT_CHANGE_PAYMENT_PLAN kad je grupa vec potvrdjena. */
+export function changePaymentPlan(enrollmentId: string, paymentPlan: PaymentPlan) {
+    return apiRequest<null>("groups", `/enrollments/${enrollmentId}/payment-plan`, {
+        method: "PUT",
+        body: { paymentPlan },
+        auth: true,
+    });
+}
+
+/** Profesor/admin, samo pre starta grupe; datum mora biti u buducnosti (najvise godinu dana). */
+export function schedulePlannedStart(groupId: string, plannedStartAt: string) {
+    return apiRequest<null>("groups", `/groups/${groupId}/planned-start`, {
+        method: "PUT",
+        body: { plannedStartAt },
         auth: true,
     });
 }

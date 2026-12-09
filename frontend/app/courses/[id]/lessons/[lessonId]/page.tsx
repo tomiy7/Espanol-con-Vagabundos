@@ -1,47 +1,8 @@
-
 import { notFound } from "next/navigation";
 import LessonAccordion from "./LessonAccordion";
+import { getCourse, type CourseLessonItem } from "../../../../../src/lib/api/courses";
 
-export type Lesson = {
-    id: string;
-    title: string;
-    order: number;
-    recording_url: string | null;
-    course_id: string;
-    is_visible: boolean;
-    is_published: boolean;
-};
-
-async function getLesson(id: string): Promise<Lesson | null> {
-    const res = await fetch(
-        `${process.env.NEXT_PUBLIC_DIRECTUS_URL}/items/lessons/${id}`,
-        { cache: "no-store" }
-    );
-
-    if (!res.ok) return null;
-
-    const json = await res.json();
-    return json.data ?? null;
-}
-
-async function getLessons(courseId: string): Promise<Lesson[]> {
-    const params = new URLSearchParams({
-        "filter[course_id][_eq]": courseId,
-        "filter[is_visible][_eq]": "true",
-        "filter[is_published][_eq]": "true",
-        sort: "order",
-    });
-
-    const res = await fetch(
-        `${process.env.NEXT_PUBLIC_DIRECTUS_URL}/items/lessons?${params}`,
-        { cache: "no-store" }
-    );
-
-    if (!res.ok) return [];
-
-    const json = await res.json();
-    return json.data ?? [];
-}
+export type Lesson = CourseLessonItem;
 
 export default async function LessonPage({
                                              params,
@@ -49,18 +10,15 @@ export default async function LessonPage({
     params: Promise<{ id: string; lessonId: string }>;
 }) {
     const { id, lessonId } = await params;
-    const lesson = await getLesson(lessonId);
 
-    if (
-        !lesson ||
-        !lesson.is_visible ||
-        !lesson.is_published ||
-        lesson.course_id !== id
-    ) {
+    // Lista lekcija je javna (bez sadrzaja). Sadrzaj otvorene lekcije ucitava LessonAccordion
+    // preko GET /courses/lessons/{id}, koji proverava upis i otkljucane lekcije.
+    const course = await getCourse(id);
+    const lessons = course?.lessons ?? [];
+
+    if (!lessons.some((lesson) => lesson.id === lessonId)) {
         notFound();
     }
-
-    const lessons = await getLessons(id);
 
     return (
         <main className="min-h-screen flex-1 bg-zinc-50 px-4 py-10 sm:px-6 sm:py-14">

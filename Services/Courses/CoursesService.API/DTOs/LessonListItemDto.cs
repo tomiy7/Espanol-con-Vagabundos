@@ -8,4 +8,6 @@ public class LessonListItemDto
     public string Title { get; set; } = string.Empty;
     public int Order { get; set; }
     public DateTime? RecordingUrlDate { get; set; }
+    // Samo ID-jevi sekcija (bez sadrzaja): front iz njih racuna procenat napretka.
+    public List<Guid> SectionIds { get; set; } = new();
 }

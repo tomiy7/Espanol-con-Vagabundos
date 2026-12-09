@@ -106,6 +106,8 @@ Dobijaju cene (sve po osobi, `null` = još nije uneta). `price` ostaje privremen
 "prices": { "individual": 15000, "pair": 11000, "group": 8000, "ebook": 1500 }
 ```
 Javni detalj kursa **više ne vraća `ebookPdf`** (ID fajla e-knjige bio je javan).
+Svaka lekcija u listi (`lessons[]`) ima i **`sectionIds`** — samo ID-jeve sekcija, bez sadržaja; front iz njih računa
+procenat napretka (sadržaj sekcija i dalje samo kroz `GET /courses/lessons/{id}`).
 
 ### `GET /courses/{courseId}/pricing` (javno)
 Cene po ID-u kursa (koristi ga Payments; radi i za kurs skinut iz ponude):

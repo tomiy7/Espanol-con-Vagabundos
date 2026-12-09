@@ -1,38 +1,25 @@
-
 import Link from "next/link";
+import { connection } from "next/server";
+import { formatRsd, getCourses, lowestCoursePrice, type CoursePrices } from "../../src/lib/api/courses";
 
-type Course = {
-    id: string;
-    name: string;
-    price: string;
-    is_published: boolean;
-};
+function CoursePrice({ prices }: { prices: CoursePrices }) {
+    const lowest = lowestCoursePrice(prices);
 
-async function getCourses(): Promise<Course[]> {
-    const params = new URLSearchParams({
-        "filter[is_published][_eq]": "true",
-        fields: "id,name,price,is_published",
-        sort: "name",
-        limit: "-1",
-    });
-
-    const res = await fetch(
-        `${process.env.NEXT_PUBLIC_DIRECTUS_URL}/items/courses?${params}`,
-        {
-            cache: "no-store",
-        }
-    );
-
-    if (!res.ok) {
-        throw new Error("Greška prilikom učitavanja kurseva.");
+    if (lowest === null) {
+        return <span className="text-base font-medium text-zinc-500">Cena uskoro</span>;
     }
 
-    const json = await res.json();
-
-    return json.data ?? [];
+    return (
+        <>
+            <span className="text-sm font-medium text-zinc-500">od </span>
+            {formatRsd(lowest)}
+        </>
+    );
 }
 
 export default async function CoursesPage() {
+    // Katalog se cita pri svakom zahtevu (ne u vreme build-a).
+    await connection();
     const courses = await getCourses();
 
     return (
@@ -71,7 +58,7 @@ export default async function CoursesPage() {
 
                                 <div className="mt-auto flex items-center justify-between border-t border-zinc-100 pt-5">
                                     <span className="text-xl font-bold text-zinc-900">
-                                        {parseFloat(course.price).toLocaleString("sr-RS")} €
+                                        <CoursePrice prices={course.prices} />
                                     </span>
 
                                     <span className="font-medium text-purple-700">

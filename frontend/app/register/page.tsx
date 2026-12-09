@@ -715,6 +715,21 @@ export default function RegisterPage() {
                             </div>
 
 
+                            {/* USLOVI */}
+
+                            <p className="text-center text-xs leading-5 text-zinc-500">
+                                Registracijom prihvataš{" "}
+                                <Link href="/uslovi-koriscenja" target="_blank" className="font-semibold text-zinc-700 underline underline-offset-2">
+                                    Uslove korišćenja
+                                </Link>{" "}
+                                i{" "}
+                                <Link href="/politika-privatnosti" target="_blank" className="font-semibold text-zinc-700 underline underline-offset-2">
+                                    Politiku privatnosti
+                                </Link>
+                                .
+                            </p>
+
+
                             {/* SUBMIT */}
 
                             <button

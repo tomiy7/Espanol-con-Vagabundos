@@ -2,6 +2,13 @@
 import Link from "next/link";
 import CourseLessonsList from "./CourseLessonsList";
 import { notFound } from "next/navigation";
+import {
+    formatRsd,
+    getCourse,
+    parseRichText,
+    type CourseLessonItem,
+    type CoursePrices,
+} from "../../../src/lib/api/courses";
 
 type ListItem = {
     content: string;
@@ -22,62 +29,7 @@ type RichText = {
     blocks?: Block[];
 } | null;
 
-export type Lesson = {
-    id: string;
-    title: string;
-    order: number;
-    recording_url: string;
-};
-
-type Course = {
-    id: string;
-    name: string;
-    description: RichText;
-    price: string;
-    ebook_price: string;
-    ebook_pdf: string;
-    is_published: boolean;
-};
-
-async function getCourse(id: string): Promise<Course> {
-    const res = await fetch(
-        `${process.env.NEXT_PUBLIC_DIRECTUS_URL}/items/courses/${id}`,
-        {
-            cache: "no-store",
-        }
-    );
-
-    if (!res.ok) {
-        return null as unknown as Course;
-    }
-
-    const json = await res.json();
-    return json.data;
-}
-
-async function getLessons(courseId: string): Promise<Lesson[]> {
-    const params = new URLSearchParams({
-        "filter[course_id][_eq]": courseId,
-        "filter[is_visible][_eq]": "true",
-        "filter[is_published][_eq]": "true",
-        sort: "order",
-        limit: "-1",
-    });
-
-    const res = await fetch(
-        `${process.env.NEXT_PUBLIC_DIRECTUS_URL}/items/lessons?${params}`,
-        {
-            cache: "no-store",
-        }
-    );
-
-    if (!res.ok) {
-        return [];
-    }
-
-    const json = await res.json();
-    return json.data ?? [];
-}
+export type Lesson = CourseLessonItem;
 
 function renderNestedList(items: ListItem[]) {
     return (
@@ -159,6 +111,40 @@ function renderContent(content: RichText) {
     });
 }
 
+const PRICE_ROWS: { key: "group" | "pair" | "individual"; label: string }[] = [
+    { key: "group", label: "U grupi" },
+    { key: "pair", label: "U paru" },
+    { key: "individual", label: "Individualno" },
+];
+
+function CoursePriceList({ prices }: { prices: CoursePrices }) {
+    const rows = PRICE_ROWS.flatMap((row) => {
+        const amount = prices[row.key];
+        return amount === null ? [] : [{ ...row, amount }];
+    });
+
+    if (rows.length === 0) {
+        return (
+            <p className="mb-6 text-lg font-semibold text-zinc-700">
+                Cena uskoro
+            </p>
+        );
+    }
+
+    return (
+        <dl className="mb-6 flex flex-col gap-2">
+            {rows.map((row) => (
+                <div key={row.key} className="flex items-baseline justify-between gap-3">
+                    <dt className="text-zinc-600">{row.label}</dt>
+                    <dd className="text-xl font-bold text-zinc-900">
+                        {formatRsd(row.amount)}
+                    </dd>
+                </div>
+            ))}
+        </dl>
+    );
+}
+
 export default async function CoursePage({
                                              params,
                                          }: {
@@ -168,11 +154,11 @@ export default async function CoursePage({
 
     const course = await getCourse(id);
 
-    if (!course || !course.is_published) {
+    if (!course) {
         notFound();
     }
 
-    const lessons = await getLessons(id);
+    const lessons = course.lessons;
 
     return (
         <main className="flex-1 bg-zinc-50 px-4 py-10 sm:px-6 sm:py-16">
@@ -196,7 +182,7 @@ export default async function CoursePage({
                         </h1>
 
                         <div className="leading-7 text-zinc-600">
-                            {renderContent(course.description)}
+                            {renderContent(parseRichText(course.description) as RichText)}
                         </div>
                     </div>
 
@@ -220,13 +206,11 @@ export default async function CoursePage({
 
                 <aside className="lg:sticky lg:top-6 lg:self-start">
                     <div className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
-                        <p className="mb-2 text-sm text-zinc-500">
-                            Cena kursa
+                        <p className="mb-3 text-sm text-zinc-500">
+                            Cena kursa po osobi
                         </p>
 
-                        <p className="mb-6 text-4xl font-bold text-zinc-900">
-                            {parseFloat(course.price).toLocaleString("sr-RS")} €
-                        </p>
+                        <CoursePriceList prices={course.prices} />
 
                         <Link
                             href={`/enrollment?courseId=${course.id}`}
@@ -239,28 +223,19 @@ export default async function CoursePage({
                             Biraš individualno, u paru ili u grupi. Uplatnicu dobijaš kad se tvoja grupa popuni.
                         </p>
 
-                        {course.ebook_pdf && (
+                        {course.prices.ebook !== null && (
                             <div className="mt-6 border-t border-zinc-200 pt-6">
                                 <p className="mb-2 font-semibold text-zinc-900">
                                     E-book uz kurs
                                 </p>
 
-                                <p className="mb-4 text-sm leading-6 text-zinc-600">
-                                    Dodatni materijal za učenje i vežbanje.
+                                <p className="text-sm leading-6 text-zinc-600">
+                                    Dodatni materijal za učenje i vežbanje, uključen u
+                                    cenu kursa. Samo e-book:{" "}
+                                    <span className="font-semibold text-zinc-900">
+                                        {formatRsd(course.prices.ebook)}
+                                    </span>
                                 </p>
-
-                                <p className="mb-4 text-xl font-semibold text-zinc-900">
-                                    {parseFloat(course.ebook_price).toLocaleString("sr-RS")} €
-                                </p>
-
-                                <a
-                                    href={`${process.env.NEXT_PUBLIC_DIRECTUS_URL}/assets/${course.ebook_pdf}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="block rounded-full border border-zinc-300 px-5 py-3 text-center text-sm font-medium text-zinc-700 transition hover:bg-zinc-50"
-                                >
-                                    Pogledaj e-book
-                                </a>
                             </div>
                         )}
                     </div>

@@ -1,12 +1,15 @@
 
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCourseAccess } from "../../../../../src/features/groups/useCourseAccess";
 import CourseAccessBanner from "../../../../../src/features/groups/CourseAccessBanner";
 import type { Lesson } from "./page";
+import { useAsync } from "../../../../../src/hooks/useAsync";
+import { getLesson, LESSON_ERROR, type LessonDetail } from "../../../../../src/lib/api/courses";
+import { ApiError } from "../../../../../src/lib/api/http";
 import {
     useLessonProgress,
     type LessonSectionsMap,
@@ -27,17 +30,27 @@ type Block = {
     };
 };
 
-type Section = {
-    id: string;
-    lesson_id: string | number | { id: string | number };
-    title: string;
-    content: { blocks?: Block[] } | null;
-    order: number;
-};
+type SectionContent = { blocks?: Block[] } | null;
 
-function getLessonId(value: Section["lesson_id"]): string {
-    if (typeof value === "object" && value !== null) return String(value.id);
-    return String(value);
+function getBlocks(content: unknown): Block[] {
+    if (content && typeof content === "object" && Array.isArray((content as SectionContent)?.blocks)) {
+        return (content as { blocks: Block[] }).blocks;
+    }
+
+    return [];
+}
+
+// Poruka za gresku servera pri ucitavanju sadrzaja lekcije.
+function lessonErrorText(error: unknown): string {
+    if (error instanceof ApiError) {
+        if (error.status === 401) return "Prijavi se da bi video/la lekciju.";
+        if (error.code === LESSON_ERROR.locked) return "Ova lekcija ti još nije otključana.";
+        if (error.code === LESSON_ERROR.noAccess) return "Nemaš aktivan upis na ovaj kurs.";
+        if (error.code === LESSON_ERROR.notFound) return "Lekcija ne postoji ili još nije objavljena.";
+        if (error.code === LESSON_ERROR.unavailable) return "Pristup trenutno ne može da se proveri. Pokušaj ponovo za koji minut.";
+    }
+
+    return "Sadržaj nije učitan. Pokušaj ponovo.";
 }
 
 function getYouTubeEmbedUrl(url: string): string | null {
@@ -179,13 +192,10 @@ export default function LessonAccordion({
     currentLessonId: string;
 }) {
     const router = useRouter();
-    const [sections, setSections] = useState<Section[]>([]);
-    const [lessonSections, setLessonSections] = useState<LessonSectionsMap>({});
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(false);
 
-    const lessonIdsKey = useMemo(
-        () => lessons.map((lesson) => lesson.id).sort().join(","),
+    // ID-jevi sekcija svih lekcija stizu uz listu lekcija (bez sadrzaja), za procenat napretka.
+    const lessonSections = useMemo<LessonSectionsMap>(
+        () => Object.fromEntries(lessons.map((lesson) => [lesson.id, lesson.sectionIds])),
         [lessons]
     );
 
@@ -197,75 +207,23 @@ export default function LessonAccordion({
         markSectionIncomplete,
     } = useLessonProgress(courseId, lessonSections);
 
-    // Ucitavamo sekcije svih lekcija da bismo mogli da izracunamo i progres kursa.
-    // Sadrzaj sekcija prikazujemo samo za trenutno otvorenu lekciju.
-    useEffect(() => {
-        let cancelled = false;
-
-        async function loadSections() {
-            setLoading(true);
-            setError(false);
-            setSections([]);
-
-            if (!lessonIdsKey) {
-                setLessonSections({});
-                setLoading(false);
-                return;
-            }
-
-            try {
-                const query = new URLSearchParams({
-                    "filter[lesson_id][_in]": lessonIdsKey,
-                    sort: "order",
-                });
-
-                const response = await fetch(
-                    `${process.env.NEXT_PUBLIC_DIRECTUS_URL}/items/sections?${query}`
-                );
-
-                if (!response.ok) throw new Error("Failed to load sections");
-
-                const json = await response.json();
-                const allSections = (json.data ?? []) as Section[];
-                const nextMap: LessonSectionsMap = Object.fromEntries(
-                    lessons.map((lesson) => [lesson.id, []])
-                );
-
-                for (const section of allSections) {
-                    const lessonId = getLessonId(section.lesson_id);
-                    if (nextMap[lessonId]) {
-                        nextMap[lessonId].push(String(section.id));
-                    }
-                }
-
-                if (!cancelled) {
-                    setLessonSections(nextMap);
-                    setSections(
-                        allSections
-                            .filter((section) => getLessonId(section.lesson_id) === currentLessonId)
-                            .sort((a, b) => a.order - b.order)
-                    );
-                }
-            } catch {
-                if (!cancelled) {
-                    setError(true);
-                    setLessonSections(
-                        Object.fromEntries(lessons.map((lesson) => [lesson.id, []]))
-                    );
-                }
-            } finally {
-                if (!cancelled) setLoading(false);
-            }
-        }
-
-        void loadSections();
-
-        return () => {
-            cancelled = true;
-        };
-    }, [currentLessonId, lessonIdsKey, lessons]);
-
     const { state: accessState, isLocked } = useCourseAccess(courseId);
+
+    const currentIndex = lessons.findIndex((lesson) => lesson.id === currentLessonId);
+    // Sadrzaj trazimo tek kad znamo da je lekcija otkljucana; server svakako proverava pristup.
+    const canLoadContent =
+        accessState.kind !== "loading" && currentIndex >= 0 && !isLocked(currentIndex);
+
+    const content = useAsync<LessonDetail | null>(
+        () => (canLoadContent ? getLesson(currentLessonId) : Promise.resolve(null)),
+        `${currentLessonId}:${canLoadContent}`
+    );
+
+    const lessonDetail = content.data?.id === currentLessonId ? content.data : null;
+    const sections = lessonDetail?.sections ?? [];
+    const loading = canLoadContent && !lessonDetail && content.error === undefined;
+    const error = content.error !== undefined ? lessonErrorText(content.error) : "";
+    const recordingUrl = lessonDetail?.recordingUrl ?? null;
 
     function selectLesson(lesson: Lesson, locked: boolean) {
         if (!locked && lesson.id !== currentLessonId) {
@@ -292,8 +250,8 @@ export default function LessonAccordion({
                     percentage: 0,
                 };
                 const isCompleted = progress.totalCount > 0 && progress.percentage === 100;
-                const embedUrl = lesson.recording_url
-                    ? getYouTubeEmbedUrl(lesson.recording_url)
+                const embedUrl = isOpen && recordingUrl
+                    ? getYouTubeEmbedUrl(recordingUrl)
                     : null;
 
                 return (
@@ -359,7 +317,7 @@ export default function LessonAccordion({
 
                         {isOpen && !locked && (
                             <div className="border-t border-zinc-100 p-4 sm:p-6">
-                                {lesson.recording_url ? (
+                                {loading || error ? null : recordingUrl ? (
                                     embedUrl ? (
                                         <div className="mb-6 aspect-video overflow-hidden rounded-xl bg-black">
                                             <iframe
@@ -373,7 +331,7 @@ export default function LessonAccordion({
                                         </div>
                                     ) : (
                                         <a
-                                            href={lesson.recording_url}
+                                            href={recordingUrl}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             className="mb-6 inline-block text-purple-700 underline"
@@ -415,9 +373,16 @@ export default function LessonAccordion({
                                 )}
 
                                 {error && (
-                                    <p className="py-4 text-sm text-red-600">
-                                        Sadržaj nije učitan. Pokušaj ponovo.
-                                    </p>
+                                    <div className="py-4 text-sm text-red-600">
+                                        <p>{error}</p>
+                                        <button
+                                            type="button"
+                                            onClick={content.reload}
+                                            className="mt-2 font-semibold underline"
+                                        >
+                                            Pokušaj ponovo
+                                        </button>
+                                    </div>
                                 )}
 
                                 {!loading && !error && (
@@ -443,7 +408,7 @@ export default function LessonAccordion({
                                                         </span>
                                                     </div>
 
-                                                    {renderBlocks(section.content?.blocks)}
+                                                    {renderBlocks(getBlocks(section.content))}
 
                                                     {canTrackProgress ? (
                                                         <button

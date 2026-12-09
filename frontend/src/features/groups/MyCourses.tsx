@@ -6,8 +6,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { useAsync } from "../../hooks/useAsync";
 import { ErrorState, LoadingState } from "../../components/PanelState";
-import { cancelEnrollment, getMyEnrollments, type MyEnrollment } from "../../lib/api/groups";
-import { formatDate, groupTypeLabel, groupsErrorText } from "./labels";
+import { cancelEnrollment, changePaymentPlan, getMyEnrollments, type MyEnrollment, type PaymentPlan } from "../../lib/api/groups";
+import { formatDate, groupTypeLabel, groupsErrorText, paymentPlanLabel } from "./labels";
 
 type StatusInfo = { label: string; hint: string; style: string };
 
@@ -61,10 +61,13 @@ function EnrollmentCard({
     enrollment,
     busy,
     onCancel,
+    onChangePlan,
 }: {
     enrollment: MyEnrollment;
     busy: boolean;
     onCancel?: () => void;
+    /** Samo pre potvrde grupe (backend vraca 400 posle toga). */
+    onChangePlan?: (plan: PaymentPlan) => void;
 }) {
     const info = statusInfo(enrollment);
 
@@ -82,7 +85,21 @@ function EnrollmentCard({
 
             {info.hint && <p className="mt-3 text-sm leading-6 text-zinc-600">{info.hint}</p>}
 
-            <p className="mt-3 text-xs text-zinc-500">
+            <p className="mt-3 text-sm text-zinc-600">
+                Plaćanje: <span className="font-semibold text-zinc-900">{paymentPlanLabel(enrollment.paymentPlan)}</span>
+                {onChangePlan && (
+                    <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onChangePlan(enrollment.paymentPlan === "Full" ? "Installments" : "Full")}
+                        className="ml-2 font-semibold text-purple-700 underline disabled:opacity-50"
+                    >
+                        Promeni na „{paymentPlanLabel(enrollment.paymentPlan === "Full" ? "Installments" : "Full").toLowerCase()}”
+                    </button>
+                )}
+            </p>
+
+            <p className="mt-2 text-xs text-zinc-500">
                 Prijava: {formatDate(enrollment.createdAt)}
                 {enrollment.activatedAt && ` · Početak: ${formatDate(enrollment.activatedAt)}`}
                 {enrollment.completedAt && ` · Završen: ${formatDate(enrollment.completedAt)}`}
@@ -141,6 +158,21 @@ export default function MyCourses() {
         }
     }
 
+    async function handleChangePlan(enrollment: MyEnrollment, plan: PaymentPlan) {
+        setBusyId(enrollment.id);
+        setMessage(null);
+
+        try {
+            await changePaymentPlan(enrollment.id, plan);
+            setMessage({ type: "success", text: `Način plaćanja je sada: ${paymentPlanLabel(plan).toLowerCase()}.` });
+            enrollments.reload();
+        } catch (error) {
+            setMessage({ type: "error", text: groupsErrorText(error) });
+        } finally {
+            setBusyId(null);
+        }
+    }
+
     if (enrollments.loading && !enrollments.data) {
         return <div className="mt-6"><LoadingState text="Učitavanje tvojih kurseva..." /></div>;
     }
@@ -191,6 +223,7 @@ export default function MyCourses() {
                             enrollment={enrollment}
                             busy={busyId !== null}
                             onCancel={SELF_CANCELLABLE.has(enrollment.status) ? () => void handleCancel(enrollment) : undefined}
+                            onChangePlan={SELF_CANCELLABLE.has(enrollment.status) ? (plan) => void handleChangePlan(enrollment, plan) : undefined}
                         />
                     ))}
                 </ul>

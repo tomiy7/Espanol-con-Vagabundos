@@ -59,6 +59,36 @@ services:
       context: .
       dockerfile: Services/Notifications/NotificationsService.API/Dockerfile
 
+  # Frontend (Next.js). Pokrece se samo uz profil, da ne smeta lokalnom `npm run dev`:
+  #   docker compose --profile frontend up -d --build frontend
+  # NEXT_PUBLIC_* su javne adrese (pretrazivac) i ulaze u build; *_INTERNAL_URL koristi server.
+  frontend:
+    image: frontend
+    profiles: ["frontend"]
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_AUTH_URL: ${PUBLIC_AUTH_URL:-http://localhost:5001}
+        NEXT_PUBLIC_COURSES_URL: ${PUBLIC_COURSES_URL:-http://localhost:5002}
+        NEXT_PUBLIC_GROUPS_URL: ${PUBLIC_GROUPS_URL:-http://localhost:5003}
+        NEXT_PUBLIC_PAYMENTS_URL: ${PUBLIC_PAYMENTS_URL:-http://localhost:5004}
+        NEXT_PUBLIC_DIRECTUS_URL: ${PUBLIC_DIRECTUS_URL:-http://localhost:8055}
+    environment:
+      AUTH_INTERNAL_URL: http://auth.api:8080
+      COURSES_INTERNAL_URL: http://courses.api:8080
+      GROUPS_INTERNAL_URL: http://groups.api:8080
+      PAYMENTS_INTERNAL_URL: http://payments.api:8080
+      DIRECTUS_INTERNAL_URL: http://directus:8055
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      CONTACT_TO_EMAIL: ${CONTACT_TO_EMAIL:-}
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      - courses.api
+      - directus
+    networks:
+      - backend
+
 volumes:
   auth_data:
   courses_data:
