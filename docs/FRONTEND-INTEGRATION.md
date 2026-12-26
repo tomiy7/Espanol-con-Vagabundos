@@ -29,7 +29,9 @@
    - učenik sam ulazi u otvorenu grupu: `GET /groups/available?courseId=` pa `POST /enrollments/group` `{ "groupId": "..." }` ✅
    - individualni časovi: `POST /enrollments/individual` `{ "courseId", "professorId" }` ✅
    - par: `POST /enrollments/invite-partner` `{ "courseId", "inviteeUserId" }`; pozvani dobija mejl sa linkom
-     `/invitations/{token}` → `GET /invitations/{token}`, `POST /invitations/{token}/accept|decline` ✅
+     `/invitations/{token}` → `GET /invitations/{token}` (bez prijave), `POST /invitations/{token}/accept|decline` ✅
+     **Accept/decline traže prijavu kao pozvani korisnik** (2026-12-26): bez tokena `401` → front šalje na prijavu
+     pa vraća na isti link; prijavljen neko drugi → `404 INVITATION_NOT_FOUND`.
 
    **Način plaćanja** se bira pri upisu ✅: svaki od ovih zahteva (i `accept`) prima opciono
    `"paymentPlan": "Full" | "Installments"` (odjednom / na rate; bez vrednosti = `Full`). Profesor koji dodaje
@@ -39,6 +41,9 @@
      u Payments-u: `PUT /payments/plans/{planId}/kind` (dok ništa nije plaćeno) ✅.
 2. **Profesor postavlja datum prvog časa:** `PUT /groups/{groupId}/planned-start` `{ "plannedStartAt": "2026-12-08T17:00:00Z" }` ✅
    (preporuka: slati sa zonom ili u UTC). `GET /groups/{id}` vraća `plannedStartAt` i `confirmedAt`.
+   **Kontakt članova** (2026-12-26): `GET /groups/{id}` (osoblje) u `members[]` vraća `fullName`, `email` i `phone`
+   (`null` kad Auth nije dostupan ili telefon nije unet). `GET /auth/admin/users/{id}` je sada **samo za admina** —
+   profesorska stranica grupe treba da čita kontakt iz `members[]`, ne iz Auth-a (inače `403`).
 3. **Grupa je potvrđena** (ima dovoljno članova i datum) → Payments izdaje uplatnicu svakom članu,
    ✅ (mejl sa uplatnicom 🔜3b). Grupa koja se pokrene bez planiranog datuma potvrđuje se pri startu
    (datum starta = prvi čas), pa i njeni članovi dobijaju uplatnice ✅.
@@ -245,7 +250,7 @@ Nalozi napravljeni pre ove promene vode se kao potvrđeni. `GET /auth/admin/user
 
 - ✅ Groups → Auth putanja za imena (`/auth/admin/users/{id}`) je ispravljena; za imena u lokalnom radu treba
   `AUTH_SERVICE_ADMIN_TOKEN` u `.env` (privremeno, do bezbednosne runde).
-- ❓ `GET /auth/me` bez `gender`, `PATCH /auth/admin/users/{id}/role`, profesor čita `GET /auth/admin/users/{id}` —
-  Auth još nije pregledan u ovoj rundi.
+- ❓ `GET /auth/me` bez `gender`, `PATCH /auth/admin/users/{id}/role` — Auth još nije pregledan u ovoj rundi.
+- ✅ Profesor više ne čita `GET /auth/admin/users/{id}` (samo admin); kontakt učenika je u `GET /groups/{id}` → `members[]`.
 - **Directus dozvole:** kad front pređe na `GET /courses/lessons/{id}`, javna uloga u Directus-u gubi čitanje
   `sections`, `tasks` i `lessons.recording_url` (kako i piše u `API-CONTRACT.md`), i **fajlova** (e-knjiga).

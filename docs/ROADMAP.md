@@ -60,7 +60,7 @@ Poslednja izmena: 2026-11-27
 - Zamrznut učenik kad se grupa završi: kako nastavlja? Operacija **prebacivanja u drugu grupu** ne postoji.
 - Ručni „complete“ grupe: da li automatski završava i sve aktivne članove?
 - Istek maksimalnog zamrzavanja (30 dana): podsetnik profesoru, automatska odluka ili ništa?
-- Prihvatanje pozivnice preko linka iz mejla: sada bez prijave (token je dovoljan). Tražiti prijavu kao pozvani korisnik?
+- ~~Prihvatanje pozivnice preko linka iz mejla bez prijave?~~ Odlučeno 2026-12-26: accept/decline traže prijavu kao pozvani korisnik.
 
 ### 4. Isti nivo kvaliteta za ostale servise
 - Auth, Courses, Payments: testovi zloupotrebe i otkaza kao za Groups (vidi `Services/Groups/GroupsService.Integration.Tests/Security` i `Resilience`).

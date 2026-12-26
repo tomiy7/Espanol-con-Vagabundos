@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using AuthService.API.DTOs;
 using AuthService.API.Entities;
 using AuthService.API.Repositories;
@@ -435,9 +435,10 @@ public class AuthController : ControllerBase
         return Ok(response);
     }
 
-    // Admin i profesor: profesor cita kontakt (ime, telefon, mejl) ucenika iz svojih grupa.
+    // Samo admin (i drugi servisi preko servisnog kljuca). Profesor kontakt ucenika
+    // dobija kroz Groups GET /groups/{id}, samo za clanove grupe.
     [HttpGet("admin/users/{userId}")]
-    [Authorize(Roles = Roles.Admin + "," + Roles.Professor)]
+    [Authorize(Roles = Roles.Admin)]
     [ProducesResponseType(
         typeof(UserDetailResponseDto),
         StatusCodes.Status200OK

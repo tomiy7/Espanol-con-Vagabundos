@@ -1,4 +1,4 @@
-﻿using GroupsService.Application.Interfaces;
+using GroupsService.Application.Interfaces;
 using GroupsService.Application.Queries.GetAvailableGroups;
 
 namespace GroupsService.Application.Queries.GetGroupById;
@@ -34,7 +34,7 @@ public class GetGroupByIdHandler
             var contact = await _userDirectory.GetUserContactAsync(enrollment.UserId);
             members.Add(new GroupMemberDto(
                 enrollment.Id, enrollment.UserId, contact?.FullName,
-                enrollment.Status));
+                enrollment.Status, contact?.Email, contact?.Phone));
         }
 
         return new GroupDetailDto(

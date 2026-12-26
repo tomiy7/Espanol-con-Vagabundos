@@ -1,4 +1,4 @@
-﻿using GroupsService.Application.Interfaces;
+using GroupsService.Application.Interfaces;
 using GroupsService.Domain.Entities;
 using GroupsService.Domain.Enums;
 using GroupsService.Domain.Exceptions;
@@ -25,6 +25,11 @@ public class AcceptInvitationHandler
     {
         var invitation = await _invitationRepository.GetByTokenAsync(command.Token)
             ?? throw EntityNotFoundException.Invitation();
+
+        // Na poziv odgovara samo pozvani korisnik. Za bilo koga drugog poziv "ne postoji"
+        // (isti odgovor kao za nepostojeci token, da se ne otkriva da je token ispravan).
+        if (invitation.InviteeUserId != command.UserId)
+            throw EntityNotFoundException.Invitation();
 
         var inviterEnrollment = await _enrollmentRepository.GetByIdAsync(invitation.InviterEnrollmentId)
             ?? throw new GroupsDomainException("Inviter enrollment no longer exists.");

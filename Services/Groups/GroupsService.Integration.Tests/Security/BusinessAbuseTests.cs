@@ -34,7 +34,7 @@ public class BusinessAbuseTests : ApiTestBase
         var invite = await Post(inviter, "/enrollments/invite-partner", new { courseId = CourseId, inviteeUserId = invitee.Id });
         await AssertStatus(HttpStatusCode.Created, invite);
         var token = Factory.WithDb(db => db.PartnerInvitations.Single().Token);
-        var accepted = await Post(null, $"/invitations/{token}/accept");
+        var accepted = await Post(invitee, $"/invitations/{token}/accept");
         await AssertStatus(HttpStatusCode.OK, accepted);
         var pairId = (await Json(accepted)).GetProperty("groupId").GetGuid();
 

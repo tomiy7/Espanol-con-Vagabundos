@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using GroupsService.Integration.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
@@ -101,19 +101,22 @@ public class GroupFlowTests : ApiTestBase
     }
 
     [IntegrationFact]
-    public async Task Member_names_come_from_the_user_directory_when_available()
+    public async Task Member_names_and_contacts_come_from_the_user_directory_when_available()
     {
         var professor = TestUser.Professor();
         var student = TestUser.Student();
-        Factory.Users.Add(student.Id, "Ana Test");
+        Factory.Users.Add(student.Id, "Ana Test", "+381601234567");
         var groupId = await CreateGroup(professor);
         await AddMember(professor, groupId, student);
         await AddMember(professor, groupId, TestUser.Student()); // nepoznat u Auth-u
 
         var members = (await GetGroup(professor, groupId)).GetProperty("members").EnumerateArray().ToList();
 
-        Assert.Contains(members, m => m.GetProperty("fullName").GetString() == "Ana Test");
-        Assert.Contains(members, m => m.GetProperty("fullName").ValueKind == System.Text.Json.JsonValueKind.Null);
+        var ana = Assert.Single(members, m => m.GetProperty("fullName").GetString() == "Ana Test");
+        Assert.Equal("Ana Test@test.local", ana.GetProperty("email").GetString());
+        Assert.Equal("+381601234567", ana.GetProperty("phone").GetString());
+        var unknown = Assert.Single(members, m => m.GetProperty("fullName").ValueKind == System.Text.Json.JsonValueKind.Null);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, unknown.GetProperty("email").ValueKind);
     }
 
     [IntegrationFact]

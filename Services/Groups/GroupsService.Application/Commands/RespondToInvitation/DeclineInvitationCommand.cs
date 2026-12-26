@@ -1,3 +1,4 @@
-﻿namespace GroupsService.Application.Commands.RespondToInvitation;
+namespace GroupsService.Application.Commands.RespondToInvitation;
 
-public record DeclineInvitationCommand(string Token);
+// UserId: prijavljeni korisnik (iz JWT-a), mora biti pozvani.
+public record DeclineInvitationCommand(string Token, Guid UserId);

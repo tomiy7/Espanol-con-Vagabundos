@@ -1,4 +1,4 @@
-﻿using System.Net.Http.Headers;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using GroupsService.Application.Interfaces;
 using Microsoft.Extensions.Logging;
@@ -60,7 +60,8 @@ public class AuthServiceUserDirectory : IUserDirectory
                 return null;
             }
 
-            return new UserContact(dto.Id, dto.Email, $"{dto.FirstName} {dto.LastName}".Trim());
+            return new UserContact(dto.Id, dto.Email, $"{dto.FirstName} {dto.LastName}".Trim(),
+                string.IsNullOrWhiteSpace(dto.Phone) ? null : dto.Phone);
         }
         catch (Exception ex)
         {

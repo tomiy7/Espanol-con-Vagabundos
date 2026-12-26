@@ -211,7 +211,7 @@ public class InputValidationTests : ApiTestBase
     {
         var escaped = Uri.EscapeDataString(token);
         await AssertProblem(HttpStatusCode.NotFound, "INVITATION_NOT_FOUND", await Get(null, $"/invitations/{escaped}"));
-        await AssertProblem(HttpStatusCode.NotFound, "INVITATION_NOT_FOUND", await Post(null, $"/invitations/{escaped}/accept"));
+        await AssertProblem(HttpStatusCode.NotFound, "INVITATION_NOT_FOUND", await Post(TestUser.Student(), $"/invitations/{escaped}/accept"));
     }
 
     [IntegrationFact]

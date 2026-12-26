@@ -1,6 +1,7 @@
-﻿namespace GroupsService.Application.Interfaces;
+namespace GroupsService.Application.Interfaces;
 
-public record UserContact(Guid UserId, string Email, string FullName);
+// Phone: null kad korisnik nije uneo telefon.
+public record UserContact(Guid UserId, string Email, string FullName, string? Phone = null);
 
 // Groups servis ne cuva email/ime korisnika - to zivi u Auth servisu. Ovaj interfejs
 // razdvaja "treba mi kontakt podatak korisnika" od KAKO se do njega dolazi (HTTP poziv

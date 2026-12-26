@@ -56,7 +56,7 @@ public class NotificationEventsTests : ApiTestBase
     public async Task Accepting_tells_the_inviter_and_lists_both_partners_in_the_ready_pair()
     {
         var (inviter, invitee) = await Invite();
-        var accepted = await Post(null, $"/invitations/{InvitationToken()}/accept");
+        var accepted = await Post(invitee, $"/invitations/{InvitationToken()}/accept");
         await AssertStatus(HttpStatusCode.OK, accepted);
         var groupId = (await Json(accepted)).GetProperty("groupId").GetGuid();
 
@@ -74,7 +74,7 @@ public class NotificationEventsTests : ApiTestBase
     public async Task Declining_tells_the_inviter()
     {
         var (inviter, invitee) = await Invite();
-        await AssertStatus(HttpStatusCode.NoContent, await Post(null, $"/invitations/{InvitationToken()}/decline"));
+        await AssertStatus(HttpStatusCode.NoContent, await Post(invitee, $"/invitations/{InvitationToken()}/decline"));
 
         var data = Single("InvitationDeclined");
         Assert.Equal(inviter.Id, data.GetProperty("inviterUserId").GetGuid());
@@ -130,7 +130,7 @@ public class NotificationEventsTests : ApiTestBase
     public async Task When_a_partner_cancels_the_dissolved_pair_names_the_one_who_stays()
     {
         var (inviter, invitee) = await Invite();
-        await AssertStatus(HttpStatusCode.OK, await Post(null, $"/invitations/{InvitationToken()}/accept"));
+        await AssertStatus(HttpStatusCode.OK, await Post(invitee, $"/invitations/{InvitationToken()}/accept"));
         var inviteeEnrollment = Factory.WithDb(db => db.Enrollments.Single(e => e.UserId == invitee.Id).Id);
 
         await AssertStatus(HttpStatusCode.NoContent, await Post(invitee, $"/enrollments/{inviteeEnrollment}/cancel"));
