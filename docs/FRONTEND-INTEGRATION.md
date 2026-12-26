@@ -240,6 +240,11 @@ profesorom u terminima, admin može da upiše bilo kog profesora.
 
 ## 8a. Nalog: potvrda mejla i nova lozinka ✅
 
+Mejl se čuva malim slovima (2026-12-26): `register` vraća `email` u malim slovima, a prijava, `resend-confirmation` i
+`forgot-password` rade bez obzira na velika/mala slova. Prijava korisničkim imenom takođe. Dupli mejl ili korisničko
+ime i kad dve registracije stignu istovremeno: `409 EMAIL_EXISTS` / `USERNAME_EXISTS`. Neočekivana greška:
+`500 { "error": "INTERNAL_ERROR" }`.
+
 Mejlove šalje Notifications na osnovu događaja iz Auth-a (`EmailConfirmationRequested`, `PasswordResetRequested`,
 Auth outbox → RabbitMQ). Lokalno se vide na http://localhost:8025. Linkovi u mejlu vode na front:
 `{FRONTEND_BASE_URL}/verify-email?token=…` i `{FRONTEND_BASE_URL}/reset-password?token=…`.

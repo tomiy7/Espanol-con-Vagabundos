@@ -84,7 +84,7 @@ public class AuthController : ControllerBase
         var user = new User
         {
             Username = registerRequestDto.Username,
-            Email = registerRequestDto.Email,
+            Email = Entities.User.NormalizeEmail(registerRequestDto.Email),
             Phone = registerRequestDto.Phone,
             FirstName = registerRequestDto.FirstName,
             LastName = registerRequestDto.LastName,
