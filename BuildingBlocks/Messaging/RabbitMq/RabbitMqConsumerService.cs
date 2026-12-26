@@ -11,11 +11,15 @@ namespace Messaging.RabbitMq;
 // Slusa red servisa i svaku poruku predaje registrovanom handler-u (u novom DI scope-u,
 // kao da je HTTP zahtev). Pravila isporuke:
 //  - uspeh -> ack;
-//  - izuzetak -> ponovni pokusaj sa pauzom (svaki put nov scope, pa i svez DbContext),
-//    sto resava prolazne greske poput izgubljene trke (ConcurrencyConflictException);
+//  - izuzetak -> ponovni pokusaj sa sve duzom pauzom (RabbitMqOptions.RetryDelays, ukupno
+//    do ~12,5 min; svaki put nov scope, pa i svez DbContext). Kratke pauze resavaju
+//    izgubljene trke (ConcurrencyConflictException), duge - restart baze ili pad drugog servisa;
 //  - posle MaxDeliveryAttempts, ili za poruku koja ne moze da se procita -> nack bez
-//    vracanja u red, pa RabbitMQ poruku prebacuje u dead-letter red "{QueueName}.dead".
-// Poruke se obradjuju jedna po jedna (podrazumevano u RabbitMQ.Client 7).
+//    vracanja u red, pa RabbitMQ poruku prebacuje u dead-letter red "{QueueName}.dead"
+//    (DeadLetterHealthCheck tada prijavljuje Degraded; vidi scripts/replay-dead-letters.ps1);
+//  - gasenje servisa usred cekanja -> poruka se vraca u red.
+// Poruke se obradjuju jedna po jedna (podrazumevano u RabbitMQ.Client 7), pa poruka koja
+// ceka na ponovni pokusaj zadrzava ostale iza sebe - namerno, da se ne izgubi redosled.
 public sealed class RabbitMqConsumerService : BackgroundService
 {
     private readonly RabbitMqConnection _connection;
@@ -106,6 +110,7 @@ public sealed class RabbitMqConsumerService : BackgroundService
             return;
         }
 
+        var maxAttempts = _options.EffectiveMaxDeliveryAttempts;
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -117,23 +122,47 @@ public sealed class RabbitMqConsumerService : BackgroundService
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
-                // Gasenje: poruka se vraca u red i obradjuje posle restarta.
-                await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: true, CancellationToken.None);
+                await RequeueOnShutdownAsync(channel, delivery);
                 return;
             }
-            catch (Exception e) when (attempt < _options.MaxDeliveryAttempts)
+            catch (Exception e) when (attempt < maxAttempts)
             {
-                _logger.LogWarning(e, "Handling {EventType} {EventId} failed (attempt {Attempt}/{Max}), retrying.",
-                    envelope.EventType, envelope.EventId, attempt, _options.MaxDeliveryAttempts);
-                await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), stoppingToken);
+                var delay = RabbitMqOptions.RetryDelays[attempt - 1];
+                _logger.LogWarning(e, "Handling {EventType} {EventId} failed (attempt {Attempt}/{Max}), retrying in {Delay}.",
+                    envelope.EventType, envelope.EventId, attempt, maxAttempts, delay);
             }
             catch (Exception e)
             {
                 _logger.LogError(e, "Handling {EventType} {EventId} failed after {Max} attempts, moving it to the dead-letter queue.",
-                    envelope.EventType, envelope.EventId, _options.MaxDeliveryAttempts);
+                    envelope.EventType, envelope.EventId, maxAttempts);
                 await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: false, stoppingToken);
                 return;
             }
+
+            // Cekanje je van catch bloka: gasenje usred duge pauze vraca poruku u red.
+            try
+            {
+                await Task.Delay(RabbitMqOptions.RetryDelays[attempt - 1], stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                await RequeueOnShutdownAsync(channel, delivery);
+                return;
+            }
+        }
+    }
+
+    // Gasenje: poruka se vraca u red i obradjuje posle restarta. Kanal je mozda vec
+    // zatvoren - tada je broker sam vraca u red.
+    private async Task RequeueOnShutdownAsync(IChannel channel, BasicDeliverEventArgs delivery)
+    {
+        try
+        {
+            await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: true, CancellationToken.None);
+        }
+        catch (Exception e)
+        {
+            _logger.LogDebug(e, "Could not requeue message on shutdown; the broker will redeliver it.");
         }
     }
 

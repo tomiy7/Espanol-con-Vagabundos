@@ -20,8 +20,29 @@ public class RabbitMqOptions
     // Red ovog servisa (npr. "groups"). Neuspele poruke idu u "{QueueName}.dead".
     public string QueueName { get; set; } = string.Empty;
 
-    // Koliko puta se poruka pokusava obraditi (sa pauzom) pre dead-letter reda.
-    public int MaxDeliveryAttempts { get; set; } = 5;
+    // Koliko puta se poruka pokusava obraditi (ukupno poziva handler-a) pre dead-letter reda.
+    // Pauze izmedju pokusaja su u RetryDelays: sa podrazumevanih 8 pokusaja poruka ceka
+    // ukupno ~12,5 min (prezivi restart baze ili kratak pad Auth-a / SMTP-a). Vece od
+    // RetryDelays.Length + 1 se svodi na to, da ukupno cekanje ostane ispod RabbitMQ
+    // consumer_timeout-a (30 min), posle kog broker zatvara kanal.
+    public int MaxDeliveryAttempts { get; set; } = 8;
+
+    // Pauza posle n-tog neuspeha. Prve su kratke (izgubljena trka, ConcurrencyConflict),
+    // kasnije duge (nedostupna baza ili drugi servis). Poruka ceka u procesu, pa se red
+    // za to vreme ne pomera: redosled dogadjaja ostaje ocuvan (npr. GroupConfirmed pa
+    // EnrollmentCancelled), sto handler-i u Payments-u i Groups-u ocekuju.
+    public static readonly TimeSpan[] RetryDelays =
+    [
+        TimeSpan.FromMilliseconds(200),
+        TimeSpan.FromMilliseconds(500),
+        TimeSpan.FromSeconds(1),
+        TimeSpan.FromSeconds(5),
+        TimeSpan.FromSeconds(30),
+        TimeSpan.FromMinutes(2),
+        TimeSpan.FromMinutes(10)
+    ];
+
+    public int EffectiveMaxDeliveryAttempts => Math.Clamp(MaxDeliveryAttempts, 1, RetryDelays.Length + 1);
 
     public ushort PrefetchCount { get; set; } = 10;
 }

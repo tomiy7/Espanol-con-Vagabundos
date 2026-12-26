@@ -37,3 +37,6 @@ logs/
 *.rsuser
 *.userosscache
 *.sln.docstates
+
+# Rezerve iz scripts/replay-dead-letters.ps1 (sadrze podatke iz poruka)
+dead-letters-*.jsonl

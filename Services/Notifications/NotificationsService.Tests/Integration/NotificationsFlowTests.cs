@@ -153,7 +153,16 @@ public class NotificationsFlowTests : IAsyncLifetime
 
         await using var bus = await TestBus.ConnectAsync();
         Assert.Equal(1u, await bus.MessageCountAsync(NotificationsFactory.TestQueue + ".dead"));
+
+        // poruka u .dead: /health je Degraded, ali i dalje 200 (compose/CI ne padaju)
+        var health = await _factory.CreateClient().GetAsync("/health");
+        Assert.Equal(System.Net.HttpStatusCode.OK, health.StatusCode);
+        Assert.Equal("Degraded", await health.Content.ReadAsStringAsync());
+
         await bus.DeleteQueueAsync(NotificationsFactory.TestQueue + ".dead"); // ostali testovi broje od nule
+
+        // .dead red ne postoji (obrisan): nema mrtvih poruka
+        Assert.Equal("Healthy", await (await _factory.CreateClient().GetAsync("/health")).Content.ReadAsStringAsync());
     }
 
     [IntegrationFact]
