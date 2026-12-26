@@ -1,4 +1,4 @@
-﻿using System.IdentityModel.Tokens.Jwt;
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -9,11 +9,21 @@ namespace AuthService.API.Services;
 
 public class TokenService : ITokenService
 {
+    // Kratak access token: ukraden token vazi kratko, a promena uloge ili reset lozinke
+    // stizu do korisnika najkasnije pri sledecem osvezavanju (refresh cita korisnika iz baze).
+    private const int DefaultAccessTokenMinutes = 15;
+
     private readonly IConfiguration _config;
+    private readonly TimeSpan _accessTokenLifetime;
 
     public TokenService(IConfiguration config)
     {
         _config = config;
+
+        var minutes = config.GetValue("Jwt:AccessTokenMinutes", DefaultAccessTokenMinutes);
+        if (minutes <= 0)
+            throw new InvalidOperationException("Jwt:AccessTokenMinutes must be a positive number.");
+        _accessTokenLifetime = TimeSpan.FromMinutes(minutes);
     }
 
     public string GenerateAccessToken(User user)
@@ -64,7 +74,7 @@ public class TokenService : ITokenService
 
         var token = new JwtSecurityToken(
             claims: claims,
-            expires: DateTime.UtcNow.AddDays(7),
+            expires: DateTime.UtcNow.Add(_accessTokenLifetime),
             signingCredentials: new SigningCredentials(
                 key,
                 SecurityAlgorithms.HmacSha256

@@ -227,6 +227,17 @@ profesorom u terminima, admin može da upiše bilo kog profesora.
 
 ---
 
+## 8b. Trajanje tokena i osvežavanje (2026-12-26) ⚠️ front mora da prati
+
+- **Access token** sada važi `Jwt:AccessTokenMinutes` (compose: **30 min**, podrazumevano 15; ranije fiksno 7 dana).
+  Vreme isteka je u `exp` claim-u tokena.
+- **Refresh token** važi 60 dana i **jednokratan** je: `POST /auth/refresh` `{ "refreshToken" }` → `200`
+  `{ accessToken, refreshToken }` (novi par; stari refresh token više ne važi). `401 INVALID_REFRESH_TOKEN` → odjava.
+- Front: na `401` iz bilo kog servisa jednom pozvati `/auth/refresh` i ponoviti zahtev. Paralelni zahtevi
+  moraju da čekaju **isti** refresh (jedan poziv odjednom), inače drugi poziv dobije `401` za već iskorišćen token.
+  Bez ovoga korisnik biva odjavljen na svakih 30 min.
+- Promena uloge i nova lozinka stižu u token pri sledećem osvežavanju (refresh čita korisnika iz baze).
+
 ## 8a. Nalog: potvrda mejla i nova lozinka ✅
 
 Mejlove šalje Notifications na osnovu događaja iz Auth-a (`EmailConfirmationRequested`, `PasswordResetRequested`,
