@@ -23,14 +23,10 @@ export default async function CoursesPage() {
     const courses = await getCourses();
 
     return (
-        <main className="flex-1 bg-zinc-50 px-4 py-10 sm:px-6 sm:py-16">
+        <main className="flex-1 bg-mist px-4 py-10 sm:px-6 sm:py-16">
             <div className="mx-auto w-full max-w-5xl">
 
                 <div className="mb-10">
-                    <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-purple-600">
-                        Español con Vagabundos
-                    </p>
-
                     <h1 className="mb-3 text-4xl font-bold text-zinc-900">
                         Naši kursevi
                     </h1>
@@ -48,10 +44,6 @@ export default async function CoursesPage() {
                                 href={`/courses/${course.id}`}
                                 className="group flex flex-col rounded-3xl border border-zinc-200 bg-white p-6 transition hover:border-purple-300 hover:shadow-md"
                             >
-                                <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-purple-600">
-                                    Español con Vagabundos
-                                </p>
-
                                 <h2 className="mb-4 text-xl font-bold text-zinc-900 transition group-hover:text-purple-700">
                                     {course.name}
                                 </h2>
@@ -62,7 +54,7 @@ export default async function CoursesPage() {
                                     </span>
 
                                     <span className="font-medium text-purple-700">
-                                        Pogledaj kurs →
+                                        Pogledaj kurs
                                     </span>
                                 </div>
                             </Link>

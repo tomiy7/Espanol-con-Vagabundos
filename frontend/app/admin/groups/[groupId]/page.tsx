@@ -28,6 +28,7 @@ import {
     unfreezeEnrollment,
     type GroupMember,
 } from "../../../../src/lib/api/groups";
+import { ArrowLeftIcon } from "../../../../src/components/icons";
 
 type Notice = { type: "success" | "error"; text: string };
 
@@ -117,8 +118,8 @@ export default function AdminGroupPage() {
 
     return (
         <section>
-            <Link href="/admin/groups" className="mb-5 inline-block text-sm text-zinc-500 hover:text-zinc-900">
-                ← Sve grupe
+            <Link href="/admin/groups" className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-zinc-600 hover:text-zinc-900">
+                <ArrowLeftIcon /> Sve grupe
             </Link>
 
             {group.loading && !data ? (
@@ -143,7 +144,7 @@ export default function AdminGroupPage() {
                     <div className="rounded-3xl border border-zinc-200 bg-white p-6 sm:p-8">
                         <div className="flex flex-wrap items-start justify-between gap-4">
                             <div>
-                                <p className="text-xs font-semibold uppercase tracking-wider text-purple-600">
+                                <p className="text-sm font-medium text-purple-700">
                                     {groupTypeLabel(data.type)}
                                 </p>
                                 <h2 className="mt-1 text-2xl font-bold text-zinc-900">
@@ -156,18 +157,18 @@ export default function AdminGroupPage() {
                         </div>
 
                         <dl className="mt-6 grid gap-3 text-sm sm:grid-cols-3">
-                            <div className="rounded-2xl bg-[#fbfaff] p-4">
-                                <dt className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Polaznika</dt>
+                            <div className="rounded-2xl bg-mist p-4">
+                                <dt className="text-sm text-zinc-500">Polaznika</dt>
                                 <dd className="mt-1 font-medium text-zinc-800">
                                     {memberIds.size} / {data.maxSize} (min {data.minSize})
                                 </dd>
                             </div>
-                            <div className="rounded-2xl bg-[#fbfaff] p-4">
-                                <dt className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Prijave do</dt>
+                            <div className="rounded-2xl bg-mist p-4">
+                                <dt className="text-sm text-zinc-500">Prijave do</dt>
                                 <dd className="mt-1 font-medium text-zinc-800">{formatDate(data.formationWindowEndsAt)}</dd>
                             </div>
-                            <div className="rounded-2xl bg-[#fbfaff] p-4">
-                                <dt className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Počela</dt>
+                            <div className="rounded-2xl bg-mist p-4">
+                                <dt className="text-sm text-zinc-500">Počela</dt>
                                 <dd className="mt-1 font-medium text-zinc-800">{formatDate(data.startedAt)}</dd>
                             </div>
                         </dl>
@@ -297,7 +298,7 @@ export default function AdminGroupPage() {
                                     type="button"
                                     disabled={!studentId || busy}
                                     onClick={handleAddMember}
-                                    className="rounded-full bg-[#d8c6ff] px-5 py-2.5 text-sm font-semibold text-zinc-900 transition hover:bg-[#c9b0ff] disabled:opacity-50"
+                                    className="rounded-full bg-lavender px-5 py-2.5 text-sm font-semibold text-zinc-900 transition hover:bg-lavender-strong disabled:opacity-50"
                                 >
                                     Dodaj u grupu
                                 </button>

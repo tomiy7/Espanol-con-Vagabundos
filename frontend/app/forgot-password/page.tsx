@@ -40,7 +40,6 @@ export default function ForgotPasswordPage() {
     if (sentTo) {
         return (
             <AuthCard
-                badge="Nova lozinka"
                 title="Proveri svoj mejl 📬"
                 description={
                     <>
@@ -61,7 +60,6 @@ export default function ForgotPasswordPage() {
 
     return (
         <AuthCard
-            badge="Nova lozinka"
             title="Zaboravljena lozinka"
             description="Upiši email adresu svog naloga i poslaćemo ti link za novu lozinku."
         >
@@ -86,7 +84,7 @@ export default function ForgotPasswordPage() {
                 </div>
 
                 <button type="submit" disabled={loading} className={authButtonClass}>
-                    {loading ? "Šaljem..." : "Pošalji link →"}
+                    {loading ? "Šaljem..." : "Pošalji link"}
                 </button>
 
                 <p className="text-center text-sm text-zinc-600">

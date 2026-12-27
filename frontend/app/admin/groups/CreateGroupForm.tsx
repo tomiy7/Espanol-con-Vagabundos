@@ -132,7 +132,7 @@ export default function CreateGroupForm({
 
                 <div className="mt-2 flex flex-col gap-3">
                     {slots.map((slot, index) => (
-                        <div key={index} className="grid gap-2 rounded-2xl bg-[#faf8ff] p-3 sm:grid-cols-[150px_120px_1fr]">
+                        <div key={index} className="grid gap-2 rounded-2xl bg-mist p-3 sm:grid-cols-[150px_120px_1fr]">
                             <select
                                 aria-label={`Dan, termin ${index + 1}`}
                                 value={slot.dayOfWeek}
@@ -189,7 +189,7 @@ export default function CreateGroupForm({
                 <button
                     type="submit"
                     disabled={saving}
-                    className="rounded-full bg-[#d8c6ff] px-5 py-2.5 text-sm font-semibold text-zinc-900 transition hover:bg-[#c9b0ff] disabled:opacity-50"
+                    className="rounded-full bg-lavender px-5 py-2.5 text-sm font-semibold text-zinc-900 transition hover:bg-lavender-strong disabled:opacity-50"
                 >
                     {saving ? "Čuvam..." : "Napravi grupu"}
                 </button>

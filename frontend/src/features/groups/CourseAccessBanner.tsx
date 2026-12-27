@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { CourseAccessState } from "./useCourseAccess";
+import { CheckIcon, LockIcon } from "../../components/icons";
 
 const PENDING_TEXT: Record<string, string> = {
     Searching: "Tvoja prijava čeka popunu grupe.",
@@ -32,9 +33,10 @@ export default function CourseAccessBanner({
         const unlocked = Math.min(state.unlockedLessons, totalLessons);
 
         return (
-            <p className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                ✓ Upisan/a si na ovaj kurs · otključano <strong>{unlocked}</strong> od {totalLessons} lekcija.
-                {unlocked < totalLessons && " Nove lekcije se otključavaju svake nedelje."}
+            <p className="flex gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                <CheckIcon className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>Upisan/a si na ovaj kurs · otključano <strong>{unlocked}</strong> od {totalLessons} lekcija.
+                {unlocked < totalLessons && " Nove lekcije se otključavaju svake nedelje."}</span>
             </p>
         );
     }
@@ -45,7 +47,7 @@ export default function CourseAccessBanner({
     if (state.kind === "guest") {
         return (
             <div className={box}>
-                <span>🔒 Lekcije su dostupne polaznicima kursa. Prijavi se da vidiš svoj pristup.</span>
+                <span className="flex gap-2"><LockIcon className="mt-0.5 h-4 w-4 shrink-0 text-purple-700" /><span>Lekcije su dostupne polaznicima kursa. Prijavi se da vidiš svoj pristup.</span></span>
                 <Link href="/login" className={button}>Prijavi se</Link>
             </div>
         );
@@ -54,8 +56,9 @@ export default function CourseAccessBanner({
     if (state.enrollment) {
         return (
             <div className={box}>
-                <span>
-                    🔒 {PENDING_TEXT[state.enrollment.status] ?? "Tvoja prijava je u obradi."} Lekcije se otvaraju kad grupa počne.
+                <span className="flex gap-2">
+                    <LockIcon className="mt-0.5 h-4 w-4 shrink-0 text-purple-700" />
+                    <span>{PENDING_TEXT[state.enrollment.status] ?? "Tvoja prijava je u obradi."} Lekcije se otvaraju kad grupa počne.</span>
                 </span>
                 <Link href="/my-account" className={button}>Moji kursevi</Link>
             </div>
@@ -64,7 +67,7 @@ export default function CourseAccessBanner({
 
     return (
         <div className={box}>
-            <span>🔒 Lekcije se otvaraju kad se upišeš i tvoja grupa počne.</span>
+            <span className="flex gap-2"><LockIcon className="mt-0.5 h-4 w-4 shrink-0 text-purple-700" /><span>Lekcije se otvaraju kad se upišeš i tvoja grupa počne.</span></span>
             <Link href={`/enrollment?courseId=${encodeURIComponent(courseId)}`} className={button}>
                 Prijavi se na kurs
             </Link>

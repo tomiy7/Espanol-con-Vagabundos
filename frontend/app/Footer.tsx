@@ -22,7 +22,7 @@ function SocialLink({
             target="_blank"
             rel="noopener noreferrer"
             aria-label={label}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-zinc-900 shadow-md transition hover:-translate-y-0.5 hover:bg-[#fff3c2] hover:shadow-lg"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-zinc-900 shadow-sm transition hover:bg-sun"
         >
             {children}
         </a>
@@ -31,8 +31,8 @@ function SocialLink({
 
 export default function Footer() {
     return (
-        <footer className="bg-[#d8c6ff] px-6 py-10 text-zinc-900">
-            <div className="mx-auto grid max-w-7xl gap-10 md:grid-cols-3">
+        <footer className="mt-auto bg-lavender pb-8 pt-12 text-zinc-900">
+            <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 md:grid-cols-3">
 
                 {/* Logo, naziv i opis */}
                 <div>
@@ -49,9 +49,9 @@ export default function Footer() {
                             />
                         </div>
 
-                        <span className="text-lg font-bold">
-              Español con Vagabundos
-            </span>
+                        <span className="font-brand text-[28px] leading-none tracking-wide text-ink">
+                            Español con Vagabundos
+                        </span>
                     </Link>
 
                     <p className="max-w-sm text-sm leading-6">
@@ -107,13 +107,13 @@ export default function Footer() {
 
                 {/* Informacije */}
                 <div>
-                    <h3 className="mb-5 text-lg font-semibold">
+                    <h2 className="mb-4 text-base font-semibold">
                         Informacije
-                    </h3>
+                    </h2>
 
                     <ul className="space-y-3 text-sm">
                         <li>
-                            <Link href="/" className="transition hover:underline">
+                            <Link href="/" className="underline-offset-4 transition hover:underline">
                                 Početna
                             </Link>
                         </li>
@@ -121,7 +121,7 @@ export default function Footer() {
                         <li>
                             <Link
                                 href="/#o-nama"
-                                className="transition hover:underline"
+                                className="underline-offset-4 transition hover:underline"
                             >
                                 O nama
                             </Link>
@@ -130,7 +130,7 @@ export default function Footer() {
                         <li>
                             <Link
                                 href="/courses"
-                                className="transition hover:underline"
+                                className="underline-offset-4 transition hover:underline"
                             >
                                 Kursevi
                             </Link>
@@ -139,7 +139,7 @@ export default function Footer() {
                         <li>
                             <Link
                                 href="/uslovi-koriscenja"
-                                className="transition hover:underline"
+                                className="underline-offset-4 transition hover:underline"
                             >
                                 Uslovi korišćenja
                             </Link>
@@ -148,7 +148,7 @@ export default function Footer() {
                         <li>
                             <Link
                                 href="/politika-privatnosti"
-                                className="transition hover:underline"
+                                className="underline-offset-4 transition hover:underline"
                             >
                                 Politika privatnosti
                             </Link>
@@ -158,18 +158,19 @@ export default function Footer() {
 
                 {/* Kontakt */}
                 <div>
-                    <h3 className="mb-5 text-lg font-semibold">
+                    <h2 className="mb-4 text-base font-semibold">
                         Kontakt
-                    </h3>
+                    </h2>
 
                     <ContactDialog />
                 </div>
             </div>
 
             {/* Donja linija */}
-            <div className="mx-auto mt-10 max-w-7xl border-t border-zinc-900/20 pt-5 text-center text-sm">
-                © {new Date().getFullYear()} Español con Vagabundos. Sva prava
-                zadržana.
+            <div className="mx-auto mt-12 max-w-6xl px-4 sm:px-6">
+                <p className="border-t border-zinc-900/15 pt-6 text-sm text-zinc-700">
+                    © {new Date().getFullYear()} Español con Vagabundos. Sva prava zadržana.
+                </p>
             </div>
         </footer>
     );

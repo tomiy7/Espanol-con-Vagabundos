@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Poppins } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import Header from "./Header";
 import Footer from "./Footer";
@@ -9,6 +10,13 @@ const poppins = Poppins({
     variable: "--font-poppins",
     subsets: ["latin", "latin-ext"],
     weight: ["400", "500", "600", "700"],
+});
+
+// Natpis sa logoa (samo latinica + spanska slova, bez č/ć/đ)
+const chaddlewood = localFont({
+    variable: "--font-chaddlewood",
+    src: "./fonts/chaddlewood.woff",
+    display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -28,7 +36,7 @@ export default function RootLayout({
 }>) {
     return (
         <html lang="sr">
-        <body className={`${poppins.variable} antialiased`}>
+        <body className={`${poppins.variable} ${chaddlewood.variable} flex min-h-screen flex-col antialiased`}>
         <Header />
         {children}
         <Footer />

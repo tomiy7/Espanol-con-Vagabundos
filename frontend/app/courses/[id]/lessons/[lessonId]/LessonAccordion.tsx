@@ -14,6 +14,8 @@ import {
     useLessonProgress,
     type LessonSectionsMap,
 } from "../../../../../src/features/progress/hooks/useLessonProgress";
+import { CheckIcon, ChevronDownIcon, LockIcon } from "../../../../../src/components/icons";
+import { safeHtml } from "../../../../../src/lib/safeHtml";
 
 type ListItem = {
     content: string;
@@ -84,12 +86,12 @@ function getYouTubeEmbedUrl(url: string): string | null {
 }
 
 // Editor.js cuva tekst kao HTML (&nbsp;, <b>, <i>...), pa ga ovako prikazujemo.
-// Sadrzaj unose samo profesori preko Directusa (poverljivi korisnici).
+// HTML se uvek ciste kroz safeHtml (samo inline tagovi iz Editor.js-a).
 function Html({ html, className }: { html?: string; className?: string }) {
     return (
         <span
             className={className}
-            dangerouslySetInnerHTML={{ __html: html ?? "" }}
+            dangerouslySetInnerHTML={{ __html: safeHtml(html) }}
         />
     );
 }
@@ -275,7 +277,7 @@ export default function LessonAccordion({
                                     ? "bg-emerald-100 text-emerald-800"
                                     : "bg-purple-100 text-purple-800"
                             }`}>
-                                {locked ? "🔒" : isCompleted ? "✓" : lesson.order}
+                                {locked ? <LockIcon className="h-5 w-5" /> : isCompleted ? <CheckIcon className="h-5 w-5" /> : lesson.order}
                             </span>
 
                             <span className={`min-w-0 flex-1 font-medium ${locked ? "text-zinc-500" : "text-zinc-900"}`}>
@@ -292,15 +294,13 @@ export default function LessonAccordion({
                                 {loading ? "..." : `${progress.percentage}%`}
                             </span>
 
-                            <span className="text-xl text-zinc-400">
-                                {isOpen ? "−" : "+"}
-                            </span>
+                            <ChevronDownIcon className={`h-5 w-5 shrink-0 text-zinc-500 transition-transform ${isOpen ? "rotate-180" : ""}`} />
                         </button>
 
                         {isOpen && locked && (
                             <div className="border-t border-zinc-100 p-4 sm:p-6">
                                 <div className="flex flex-col items-center rounded-xl border border-dashed border-purple-300 bg-purple-50 px-6 py-10 text-center">
-                                    <span className="mb-3 text-3xl" aria-hidden="true">🔒</span>
+                                    <LockIcon className="mb-3 h-8 w-8 text-purple-700" />
                                     <p className="font-semibold text-zinc-900">Ova lekcija ti još nije dostupna</p>
                                     <p className="mt-2 max-w-md text-sm text-zinc-600">
                                         Lekcije se otključavaju po tri nedeljno od početka tvoje grupe.

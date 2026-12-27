@@ -1,6 +1,7 @@
 
 import { getApiBaseUrl } from "../src/lib/api/config";
 import Link from "next/link";
+import { safeHtml } from "../src/lib/safeHtml";
 
 type ListItem = {
     content: string;
@@ -28,16 +29,30 @@ type Homepage = {
     } | null;
 };
 
-async function getHomepage(): Promise<Homepage> {
-    const res = await fetch(
-        `${getApiBaseUrl("directus")}/items/homepage`,
-        {
-            cache: "no-store",
-        }
-    );
+// Kad Directus ne odgovori, pocetna i dalje radi (bez sadrzaja iz CMS-a).
+const FALLBACK_HOMEPAGE: Homepage = {
+    hero_title: "Español con Vagabundos",
+    hero_subtitle: "Online kursevi španskog jezika za početnike, uživo preko Zoom-a.",
+    hero_image: "",
+    content: null,
+};
 
-    const json = await res.json();
-    return json.data;
+async function getHomepage(): Promise<Homepage> {
+    try {
+        const res = await fetch(
+            `${getApiBaseUrl("directus")}/items/homepage`,
+            {
+                cache: "no-store",
+            }
+        );
+
+        if (!res.ok) return FALLBACK_HOMEPAGE;
+
+        const json = await res.json();
+        return json.data ?? FALLBACK_HOMEPAGE;
+    } catch {
+        return FALLBACK_HOMEPAGE;
+    }
 }
 
 function renderNestedList(items: ListItem[]) {
@@ -46,9 +61,9 @@ function renderNestedList(items: ListItem[]) {
             {items.map((item, i) => (
                 <li
                     key={i}
-                    className="flex gap-3 text-[16px] leading-7 text-zinc-700"
+                    className="flex gap-3 text-[17px] leading-7 text-zinc-700"
                 >
-                    <span className="mt-2.5 h-2 w-2 shrink-0 rounded-full bg-[#fff3c2]" />
+                    <span className="mt-2.5 h-2 w-2 shrink-0 rounded-full bg-purple-400" />
 
                     <div>
                         {item.content}
@@ -99,6 +114,7 @@ function renderContent(content: Homepage["content"]) {
                     <img
                         src={`${process.env.NEXT_PUBLIC_DIRECTUS_URL}/assets/${imageBlock.data.file?.fileId}`}
                         alt={imageBlock.data.caption || ""}
+                        loading="lazy"
                         className="h-36 w-36 shrink-0 rounded-full object-cover shadow-md ring-4 ring-white md:h-44 md:w-44"
                     />
                 </div>
@@ -107,9 +123,9 @@ function renderContent(content: Homepage["content"]) {
             const text = (
                 <div className="flex-1">
                     <p
-                        className="text-[16px] leading-8 text-zinc-600"
+                        className="text-[16px] leading-8 text-zinc-700"
                         dangerouslySetInnerHTML={{
-                            __html: textBlock.data.text || "",
+                            __html: safeHtml(textBlock.data.text),
                         }}
                     />
                 </div>
@@ -118,19 +134,10 @@ function renderContent(content: Homepage["content"]) {
             renderedBlocks.push(
                 <div
                     key={`person-${i}`}
-                    className="my-8 flex flex-col items-center gap-6 rounded-3xl bg-[#f6f1ff] p-6 md:flex-row md:items-center md:gap-10 md:p-10"
+                    className={`my-8 flex flex-col items-center gap-6 rounded-3xl bg-mist-strong p-6 md:items-center md:gap-10 md:p-10 ${isEven ? "md:flex-row" : "md:flex-row-reverse"}`}
                 >
-                    {isEven ? (
-                        <>
-                            {image}
-                            {text}
-                        </>
-                    ) : (
-                        <>
-                            {text}
-                            {image}
-                        </>
-                    )}
+                    {image}
+                    {text}
                 </div>
             );
 
@@ -143,9 +150,9 @@ function renderContent(content: Homepage["content"]) {
             renderedBlocks.push(
                 <p
                     key={i}
-                    className="mb-5 text-[16px] leading-8 text-zinc-600"
+                    className="mb-5 text-[17px] leading-8 text-zinc-700"
                     dangerouslySetInnerHTML={{
-                        __html: block.data.text || "",
+                        __html: safeHtml(block.data.text),
                     }}
                 />
             );
@@ -155,11 +162,11 @@ function renderContent(content: Homepage["content"]) {
 
         if (block.type === "header") {
             renderedBlocks.push(
-                <div key={i} className="mt-12 mb-5">
-                    <h2 className="inline-block rounded-full bg-[#fff3c2] px-5 py-2 text-xl font-semibold text-zinc-900">
+                <h2 key={i} className="mb-4 mt-14 text-2xl font-semibold leading-snug text-zinc-900 first:mt-0 md:text-[28px]">
+                    <span className="box-decoration-clone rounded-md bg-sun px-2 py-0.5">
                         {block.data.text}
-                    </h2>
-                </div>
+                    </span>
+                </h2>
             );
 
             continue;
@@ -174,9 +181,9 @@ function renderContent(content: Homepage["content"]) {
                     {(block.data.items as string[]).map((item, j) => (
                         <li
                             key={j}
-                            className="flex gap-3 text-[16px] leading-7 text-zinc-700"
+                            className="flex gap-3 text-[17px] leading-7 text-zinc-700"
                         >
-                            <span className="mt-2.5 h-2 w-2 shrink-0 rounded-full bg-[#fff3c2]" />
+                            <span className="mt-2.5 h-2 w-2 shrink-0 rounded-full bg-purple-400" />
 
                             <span>{item}</span>
                         </li>
@@ -209,11 +216,12 @@ function renderContent(content: Homepage["content"]) {
             renderedBlocks.push(
                 <figure
                     key={i}
-                    className="my-10 flex justify-center"
+                    className="my-10 flex flex-col items-center"
                 >
                     <img
                         src={`${process.env.NEXT_PUBLIC_DIRECTUS_URL}/assets/${block.data.file.fileId}`}
                         alt={block.data.caption || ""}
+                        loading="lazy"
                         className="max-h-[450px] rounded-3xl object-cover shadow-md"
                     />
 
@@ -238,37 +246,44 @@ export default async function Home() {
 
             {/* HERO */}
 
-            <section className="w-full bg-[#bdebff]">
-                <div className="mx-auto flex max-w-6xl flex-col items-center gap-12 px-6 py-16 md:flex-row md:py-20">
+            <section className="w-full bg-sky">
+                <div className="mx-auto grid max-w-6xl items-center gap-10 px-6 py-14 md:grid-cols-[1.1fr_1fr] md:gap-14 md:py-20">
 
-                    <div className="flex-1 text-center md:text-left">
-                        <span className="mb-5 inline-block rounded-full bg-white/70 px-4 py-2 text-sm font-medium text-zinc-700">
-                            Aprende español con nosotros
-                        </span>
-
-                        <h1 className="mb-6 text-4xl font-bold leading-tight tracking-tight text-zinc-900 md:text-6xl">
+                    <div className="text-center md:text-left">
+                        <h1 className="mb-5 font-brand text-[56px] font-normal leading-[0.95] tracking-wide text-ink sm:text-[72px] lg:text-[88px]">
                             {homepage.hero_title}
                         </h1>
 
-                        <p className="mb-7 max-w-xl text-lg leading-8 text-zinc-700">
+                        <p className="mx-auto mb-8 max-w-xl text-lg leading-8 text-zinc-800 md:mx-0">
                             {homepage.hero_subtitle}
                         </p>
 
-                        <Link
-                            href="/courses"
-                            className="inline-flex items-center gap-3 rounded-full bg-[#d8c6ff] px-6 py-3 font-medium text-zinc-900 transition hover:scale-[1.02] hover:shadow-md"
-                        >
-                            Istraži kurseve
-                            <span>→</span>
-                        </Link>
+                        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 md:justify-start">
+                            <Link
+                                href="/courses"
+                                className="inline-flex items-center rounded-full bg-zinc-900 px-6 py-3 font-medium text-white transition hover:bg-zinc-700"
+                            >
+                                Istraži kurseve
+                            </Link>
+
+                            <Link
+                                href="/enrollment"
+                                className="font-medium text-zinc-900 underline decoration-zinc-900/30 decoration-2 underline-offset-[6px] transition hover:decoration-zinc-900"
+                            >
+                                Prijavi se na kurs
+                            </Link>
+                        </div>
                     </div>
 
                     {homepage.hero_image && (
-                        <div className="flex flex-1 justify-center">
+                        <div className="flex justify-center">
                             <img
                                 src={`${process.env.NEXT_PUBLIC_DIRECTUS_URL}/assets/${homepage.hero_image}`}
-                                alt={homepage.hero_title}
-                                className="aspect-square w-full max-w-[500px] rounded-full object-cover shadow-lg"
+                                alt=""
+                                width={500}
+                                height={500}
+                                fetchPriority="high"
+                                className="aspect-square w-full max-w-[280px] rounded-full object-cover shadow-xl shadow-sky-900/15 sm:max-w-[360px] md:max-w-[460px]"
                             />
                         </div>
                     )}
@@ -279,9 +294,9 @@ export default async function Home() {
 
             <section
                 id="o-nama"
-                className="mx-auto w-full max-w-6xl scroll-mt-24 px-6 py-16 md:py-20"
+                className="mx-auto w-full max-w-6xl scroll-mt-20 px-6 py-14 md:py-20"
             >
-                <div className="mx-auto max-w-5xl">
+                <div className="mx-auto max-w-3xl">
                     {renderContent(homepage.content)}
                 </div>
             </section>

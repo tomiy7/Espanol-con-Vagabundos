@@ -57,12 +57,11 @@ function ResetPassword() {
     if (done) {
         return (
             <AuthCard
-                badge="Nova lozinka"
                 title="Lozinka je promenjena ✅"
                 description="Odjavili smo te sa svih uređaja. Prijavi se novom lozinkom."
             >
                 <Link href="/login" className={authButtonClass + " inline-block text-center"}>
-                    Prijavi se →
+                    Prijavi se
                 </Link>
             </AuthCard>
         );
@@ -71,7 +70,6 @@ function ResetPassword() {
     if (invalidLink) {
         return (
             <AuthCard
-                badge="Nova lozinka"
                 title="Link više ne važi"
                 description="Link je istekao (važi 1 sat) ili je već iskorišćen. Zatraži novi."
             >
@@ -84,7 +82,6 @@ function ResetPassword() {
 
     return (
         <AuthCard
-            badge="Nova lozinka"
             title="Postavi novu lozinku"
             description="Najmanje 8 karaktera, sa malim i velikim slovom, brojem i specijalnim karakterom."
         >
@@ -128,7 +125,7 @@ function ResetPassword() {
                 </div>
 
                 <button type="submit" disabled={loading} className={authButtonClass}>
-                    {loading ? "Čuvam..." : "Sačuvaj lozinku →"}
+                    {loading ? "Čuvam..." : "Sačuvaj lozinku"}
                 </button>
             </form>
         </AuthCard>
@@ -137,7 +134,7 @@ function ResetPassword() {
 
 export default function ResetPasswordPage() {
     return (
-        <Suspense fallback={<AuthCard badge="Nova lozinka" title="Učitavanje..." />}>
+        <Suspense fallback={<AuthCard title="Učitavanje..." />}>
             <ResetPassword />
         </Suspense>
     );

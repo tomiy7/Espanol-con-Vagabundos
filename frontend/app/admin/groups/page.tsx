@@ -92,7 +92,7 @@ export default function AdminGroupsPage() {
                             >
                                 <div className="flex items-start justify-between gap-3">
                                     <div className="min-w-0">
-                                        <p className="text-xs font-semibold uppercase tracking-wider text-purple-600">
+                                        <p className="text-sm font-medium text-purple-700">
                                             {groupTypeLabel(group.type)}
                                         </p>
                                         <p className="mt-1 font-semibold text-zinc-900 group-hover:text-purple-700">

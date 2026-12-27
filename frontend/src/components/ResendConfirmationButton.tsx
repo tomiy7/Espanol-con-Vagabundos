@@ -34,7 +34,7 @@ export function ResendConfirmationButton({ email }: { email: string }) {
                 type="button"
                 onClick={handleClick}
                 disabled={status === "sending"}
-                className="self-start font-semibold text-zinc-900 underline decoration-[#d8c6ff] decoration-2 underline-offset-4 transition hover:text-zinc-600 disabled:opacity-50"
+                className="self-start font-semibold text-zinc-900 underline decoration-lavender decoration-2 underline-offset-4 transition hover:text-zinc-600 disabled:opacity-50"
             >
                 {status === "sending" ? "Šaljem..." : "Pošalji ponovo mejl za potvrdu"}
             </button>

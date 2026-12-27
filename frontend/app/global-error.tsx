@@ -16,7 +16,7 @@ export default function GlobalError({ retry }: { error: Error & { digest?: strin
                     <button
                         type="button"
                         onClick={() => retry()}
-                        className="rounded-full bg-[#d8c6ff] px-6 py-3 font-medium text-zinc-900"
+                        className="rounded-full bg-lavender px-6 py-3 font-medium text-zinc-900"
                     >
                         Pokušaj ponovo
                     </button>

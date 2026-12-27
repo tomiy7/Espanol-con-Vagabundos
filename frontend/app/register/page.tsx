@@ -98,7 +98,7 @@ export default function RegisterPage() {
         "rounded-2xl border px-4 py-3 text-zinc-900 outline-none transition focus:bg-white focus:ring-4";
 
     const okInput =
-        "border-zinc-200 bg-zinc-50 focus:border-[#d8c6ff] focus:ring-[#d8c6ff]/30";
+        "border-zinc-200 bg-zinc-50 focus:border-lavender focus:ring-lavender/30";
 
     const badInput =
         "border-red-400 bg-red-50 focus:border-red-500 focus:ring-red-200";
@@ -316,7 +316,6 @@ export default function RegisterPage() {
     if (registeredEmail) {
         return (
             <AuthCard
-                badge="Još samo jedan korak"
                 title="Proveri svoj mejl 📬"
                 description={
                     <>
@@ -345,16 +344,12 @@ export default function RegisterPage() {
     }
 
     return (
-        <div className="flex min-h-full flex-1 flex-col bg-white">
+        <div className="flex flex-1 flex-col bg-mist">
 
             {/* HERO */}
 
-            <section className="w-full bg-[#bdebff]">
+            <section className="w-full bg-sky">
                 <div className="mx-auto w-full max-w-6xl px-6 py-14 text-center">
-
-                    <span className="mb-4 inline-block rounded-full bg-white/70 px-4 py-2 text-sm font-medium text-zinc-700">
-                        Español con Vagabundos
-                    </span>
 
                     <h1 className="mb-3 text-4xl font-semibold text-zinc-900 md:text-5xl">
                         Pridruži nam se 👋
@@ -375,13 +370,9 @@ export default function RegisterPage() {
 
                 <div className="w-full max-w-2xl">
 
-                    <div className="rounded-3xl border border-zinc-200 bg-white p-8 shadow-sm md:p-10">
+                    <div className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm sm:p-8 md:p-10">
 
                         <div className="mb-8">
-
-                            <span className="mb-4 inline-block rounded-full bg-[#fff3c2] px-4 py-2 text-sm font-medium text-zinc-700">
-                                Kreiraj svoj nalog
-                            </span>
 
                             <h2 className="text-2xl font-semibold text-zinc-900">
                                 Registracija
@@ -735,11 +726,11 @@ export default function RegisterPage() {
                             <button
                                 type="submit"
                                 disabled={loading}
-                                className="mt-3 rounded-full bg-[#d8c6ff] px-6 py-4 font-medium text-zinc-900 transition hover:scale-[1.01] hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50"
+                                className="mt-3 rounded-full bg-lavender px-6 py-4 font-medium text-zinc-900 transition hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 {loading
                                     ? "Registrujem..."
-                                    : "Registruj se →"}
+                                    : "Registruj se"}
                             </button>
 
 
@@ -751,7 +742,7 @@ export default function RegisterPage() {
 
                                 <Link
                                     href="/login"
-                                    className="font-semibold text-zinc-900 underline decoration-[#d8c6ff] decoration-2 underline-offset-4 transition hover:text-zinc-600"
+                                    className="font-semibold text-zinc-900 underline decoration-lavender decoration-2 underline-offset-4 transition hover:text-zinc-600"
                                 >
                                     Prijavi se
                                 </Link>

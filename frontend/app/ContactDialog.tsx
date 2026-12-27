@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import ContactForm from "./ContactForm";
+import { CloseIcon } from "../src/components/icons";
 
 export default function ContactDialog() {
     const [isOpen, setIsOpen] = useState(false);
@@ -51,15 +52,15 @@ export default function ContactDialog() {
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby="contact-title"
-                        className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-[#d8c6ff] p-7 shadow-2xl sm:p-9"
+                        className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-lavender p-7 shadow-2xl sm:p-9"
                     >
                         <button
                             type="button"
                             onClick={() => setIsOpen(false)}
                             aria-label="Zatvori"
-                            className="absolute right-5 top-5 flex h-9 w-9 items-center justify-center rounded-full bg-white text-xl text-zinc-700 transition hover:bg-[#fff3c2]"
+                            className="absolute right-5 top-5 flex h-9 w-9 items-center justify-center rounded-full bg-white text-zinc-700 transition hover:bg-sun"
                         >
-                            ×
+                            <CloseIcon className="h-5 w-5" />
                         </button>
 
                         <div className="mb-6 pr-8">

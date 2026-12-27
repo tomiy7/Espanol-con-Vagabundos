@@ -82,7 +82,7 @@ export default function TermsPage() {
             <LegalSection title="8. Lični podaci">
                 <p>
                     Kako prikupljamo i čuvamo tvoje podatke, opisano je u{" "}
-                    <Link href="/politika-privatnosti" className="font-semibold underline decoration-[#d8c6ff] decoration-2 underline-offset-4">
+                    <Link href="/politika-privatnosti" className="font-semibold underline decoration-lavender decoration-2 underline-offset-4">
                         Politici privatnosti
                     </Link>
                     .

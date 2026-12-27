@@ -21,12 +21,8 @@ export default async function LessonPage({
     }
 
     return (
-        <main className="min-h-screen flex-1 bg-zinc-50 px-4 py-10 sm:px-6 sm:py-14">
+        <main className="flex-1 bg-mist px-4 py-10 sm:px-6 sm:py-14">
             <div className="mx-auto w-full max-w-3xl">
-                <p className="mb-2 text-sm font-semibold uppercase tracking-widest text-purple-600">
-                    Español con Vagabundos
-                </p>
-
                 <h1 className="mb-2 text-3xl font-bold text-zinc-900 sm:text-4xl">
                     Lekcije
                 </h1>

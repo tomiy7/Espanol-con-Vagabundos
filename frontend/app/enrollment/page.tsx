@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import GroupPicker from "../../src/features/groups/GroupPicker";
 import { coursePriceLabel, formatRsd, getCourses, type CourseListItem } from "../../src/lib/api/courses";
+import { ArrowLeftIcon, CheckIcon } from "../../src/components/icons";
 
 type Course = CourseListItem;
 
@@ -15,28 +16,24 @@ const enrollmentOptions: {
     title: string;
     subtitle: string;
     description: string;
-    icon: string;
 }[] = [
     {
         id: "individual",
         title: "Individualno",
         subtitle: "Časovi jedan na jedan",
         description: "Učiš svojim tempom, uz profesora i termine prilagođene individualnoj nastavi.",
-        icon: "✦",
     },
     {
         id: "pair",
         title: "U paru",
         subtitle: "Uči sa prijateljem",
         description: "Prijavi se zajedno sa osobom sa kojom želiš da pohađaš kurs.",
-        icon: "♧",
     },
     {
         id: "group",
         title: "Grupno",
         subtitle: "Uči sa drugim polaznicima",
         description: "Izaberi grupu koja ti odgovara ili iskaži interesovanje za formiranje nove grupe.",
-        icon: "◎",
     },
 ];
 
@@ -89,14 +86,13 @@ function EnrollmentContent() {
     }
 
     return (
-        <main className="min-h-[75vh] bg-[#faf8ff] px-4 py-10 sm:px-6 sm:py-16">
+        <main className="flex-1 bg-mist px-4 py-10 sm:px-6 sm:py-16">
             <div className="mx-auto max-w-5xl">
-                <Link href="/courses" className="mb-7 inline-flex items-center gap-2 text-sm font-medium text-zinc-500 transition hover:text-zinc-900">
-                    <span aria-hidden="true">←</span> Svi kursevi
+                <Link href="/courses" className="mb-7 inline-flex items-center gap-2 text-sm font-medium text-zinc-600 transition hover:text-zinc-900">
+                    <ArrowLeftIcon /> Svi kursevi
                 </Link>
 
                 <div className="mb-10 max-w-2xl">
-                    <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-purple-700">Español con Vagabundos</p>
                     <h1 className="text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl">Prijava na kurs</h1>
                     <p className="mt-4 text-base leading-7 text-zinc-600">
                         Izaberi kurs i način na koji želiš da učiš španski. Svaki način pohađanja ima svoje korake.
@@ -105,7 +101,7 @@ function EnrollmentContent() {
 
                 <section className="rounded-3xl border border-purple-100 bg-white p-5 shadow-sm sm:p-8">
                     <div className="mb-7 flex items-start gap-4">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#eee5ff] font-semibold text-purple-800">1</span>
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-100 font-semibold text-purple-800">1</span>
                         <div>
                             <h2 className="text-xl font-semibold text-zinc-900">Izaberi kurs</h2>
                             <p className="mt-1 text-sm text-zinc-500">Prikazani su objavljeni kursevi iz kataloga.</p>
@@ -136,7 +132,7 @@ function EnrollmentContent() {
                                             <span className="block font-semibold text-zinc-900">{course.name}</span>
                                             <span className="mt-1 block text-sm text-zinc-500">{coursePriceLabel(course.prices)}</span>
                                         </span>
-                                        <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs ${selected ? "border-purple-600 bg-purple-600 text-white" : "border-zinc-300 text-transparent"}`}>✓</span>
+                                        <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${selected ? "border-purple-700 bg-purple-700 text-white" : "border-zinc-300 text-transparent"}`}><CheckIcon className="h-3.5 w-3.5" /></span>
                                     </button>
                                 );
                             })}
@@ -146,7 +142,7 @@ function EnrollmentContent() {
 
                 <section className="mt-6 rounded-3xl border border-purple-100 bg-white p-5 shadow-sm sm:p-8">
                     <div className="mb-7 flex items-start gap-4">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#eee5ff] font-semibold text-purple-800">2</span>
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-100 font-semibold text-purple-800">2</span>
                         <div>
                             <h2 className="text-xl font-semibold text-zinc-900">Izaberi način pohađanja</h2>
                             <p className="mt-1 text-sm text-zinc-500">Možeš da promeniš izbor pre potvrde prijave.</p>
@@ -162,10 +158,12 @@ function EnrollmentContent() {
                                     type="button"
                                     onClick={() => { setSelectedType(option.id); setNotice(""); }}
                                     aria-pressed={selected}
-                                    className={`rounded-2xl border p-5 text-left transition ${selected ? "border-purple-400 bg-purple-50 ring-2 ring-purple-100" : "border-zinc-200 bg-white hover:-translate-y-0.5 hover:border-purple-200 hover:shadow-sm"}`}
+                                    className={`rounded-2xl border p-5 text-left transition ${selected ? "border-purple-400 bg-purple-50 ring-2 ring-purple-100" : "border-zinc-200 bg-white hover:border-purple-300"}`}
                                 >
-                                    <span className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-[#eee5ff] text-xl text-purple-800">{option.icon}</span>
-                                    <span className="block text-lg font-semibold text-zinc-900">{option.title}</span>
+                                    <span className="flex items-start justify-between gap-3">
+                                        <span className="block text-lg font-semibold text-zinc-900">{option.title}</span>
+                                        <span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${selected ? "border-purple-700 bg-purple-700 text-white" : "border-zinc-300 text-transparent"}`}><CheckIcon className="h-3.5 w-3.5" /></span>
+                                    </span>
                                     <span className="mt-1 block text-sm font-medium text-purple-700">{option.subtitle}</span>
                                     <span className="mt-3 block text-sm leading-6 text-zinc-500">{option.description}</span>
                                     {selectedCourse?.prices[option.id] != null && (
@@ -180,7 +178,7 @@ function EnrollmentContent() {
                     </div>
 
                     {selectedType && (
-                        <div className="mt-7 rounded-2xl bg-[#faf8ff] p-5 sm:p-6">
+                        <div className="mt-7 rounded-2xl bg-mist p-5 sm:p-6">
                             {selectedType === "individual" && (
                                 <>
                                     <h3 className="text-lg font-semibold text-zinc-900">Individualna nastava</h3>
@@ -232,7 +230,7 @@ function EnrollmentContent() {
                             type="button"
                             onClick={handleContinue}
                             disabled={!selectedCourse || !selectedType || coursesLoading || Boolean(coursesError)}
-                            className="rounded-full bg-[#d8c6ff] px-7 py-3.5 text-sm font-semibold text-zinc-900 transition hover:bg-[#c9b0ff] disabled:cursor-not-allowed disabled:opacity-50"
+                            className="rounded-full bg-lavender px-7 py-3.5 text-sm font-semibold text-zinc-900 transition hover:bg-lavender-strong disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             Nastavi
                         </button>
@@ -247,7 +245,7 @@ function EnrollmentContent() {
 
 export default function EnrollmentPage() {
     return (
-        <Suspense fallback={<main className="min-h-[70vh] bg-[#faf8ff] px-6 py-16 text-center text-zinc-500">Učitavanje…</main>}>
+        <Suspense fallback={<main className="flex-1 bg-mist px-6 py-16 text-center text-zinc-500">Učitavanje…</main>}>
             <EnrollmentContent />
         </Suspense>
     );

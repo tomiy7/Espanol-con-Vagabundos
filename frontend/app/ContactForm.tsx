@@ -96,7 +96,6 @@ export default function ContactForm() {
                 className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-zinc-900 px-6 py-3 text-sm font-semibold text-white transition hover:bg-zinc-700 disabled:opacity-60"
             >
                 {status === "sending" ? "Šaljem..." : "Pošalji poruku"}
-                <span aria-hidden="true">→</span>
             </button>
 
             {message && (

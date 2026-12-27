@@ -14,8 +14,8 @@ export const LEGAL_UPDATED_AT = "5. decembar 2026.";
 
 export function LegalPage({ title, children }: { title: string; children: ReactNode }) {
     return (
-        <main className="bg-zinc-50 px-5 py-14 sm:py-20">
-            <article className="mx-auto max-w-3xl rounded-3xl border border-zinc-100 bg-white p-7 shadow-sm sm:p-12">
+        <main className="flex-1 bg-mist px-4 py-10 sm:px-6 sm:py-20">
+            <article className="mx-auto max-w-3xl sm:rounded-3xl sm:border sm:border-zinc-200 sm:bg-white sm:p-12">
                 <h1 className="text-3xl font-semibold text-zinc-900 sm:text-4xl">{title}</h1>
 
                 <p className="mt-3 text-sm text-zinc-500">Poslednja izmena: {LEGAL_UPDATED_AT}</p>
@@ -37,7 +37,7 @@ export function LegalSection({ title, children }: { title: string; children: Rea
 
 export function LegalList({ items }: { items: ReactNode[] }) {
     return (
-        <ul className="list-disc space-y-1 pl-6">
+        <ul className="list-disc space-y-1 pl-5 marker:text-purple-400">
             {items.map((item, index) => (
                 <li key={index}>{item}</li>
             ))}

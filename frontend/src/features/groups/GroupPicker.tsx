@@ -118,7 +118,7 @@ export default function GroupPicker({ courseId, courseName }: { courseId: string
                     Kad se grupa popuni, javićemo ti se mejlom sa detaljima o uplati i prvom času. Status prijave pratiš u „Moji kursevi”.
                 </p>
                 <Link href="/my-account" className="mt-3 inline-block font-semibold text-emerald-900 underline">
-                    Moji kursevi →
+                    Moji kursevi
                 </Link>
             </div>
         );
@@ -144,7 +144,7 @@ export default function GroupPicker({ courseId, courseName }: { courseId: string
         return (
             <div className="mt-4 rounded-xl border border-purple-200 bg-white px-4 py-4 text-sm text-zinc-700">
                 Već si prijavljen/a na ovaj kurs.{" "}
-                <Link href="/my-account" className="font-semibold text-purple-700 hover:underline">Pogledaj status u „Moji kursevi” →</Link>
+                <Link href="/my-account" className="font-semibold text-purple-700 hover:underline">Pogledaj status u „Moji kursevi”</Link>
             </div>
         );
     }

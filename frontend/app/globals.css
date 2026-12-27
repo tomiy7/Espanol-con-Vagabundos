@@ -2,13 +2,40 @@
 
 :root {
   --background: #ffffff;
-  --foreground: #171717;
+  --foreground: #18181b;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-poppins);
+  /* Rukom pisan natpis sa logoa. Nema č/ć/đ, zato samo za ime brenda i spanske fraze. */
+  --font-brand: var(--font-chaddlewood);
+}
+
+/* Brend paleta: nebo, oblaci i avion sa logoa. */
+@theme {
+  --color-sky: #bdebff;
+  --color-lavender: #d8c6ff;
+  --color-lavender-strong: #c9b0ff;
+  --color-sun: #fff3c2;
+  --color-mist: #fbfaff;
+  --color-mist-strong: #f6f1ff;
+  /* Plava slova sa logoa */
+  --color-ink: #2747a8;
+
+  /* Tailwind "purple" je presaturisan; ovde je to prigusena lavanda iz palete,
+     pa sve postojece purple-* klase prate brend. */
+  --color-purple-50: #f8f5ff;
+  --color-purple-100: #efe8ff;
+  --color-purple-200: #e2d6ff;
+  --color-purple-300: #cbb6f8;
+  --color-purple-400: #a88de3;
+  --color-purple-500: #8a6dd0;
+  --color-purple-600: #6c51b8;
+  --color-purple-700: #5a42a0;
+  --color-purple-800: #473483;
+  --color-purple-900: #382a66;
 }
 
 * {
@@ -19,9 +46,35 @@ html {
   scroll-behavior: smooth;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
 body {
   margin: 0;
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-poppins), Arial, Helvetica, sans-serif;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+::selection {
+  background: var(--color-sun);
+  color: var(--color-zinc-900);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-purple-700);
+  outline-offset: 2px;
 }

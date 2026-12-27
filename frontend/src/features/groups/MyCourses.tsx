@@ -75,7 +75,7 @@ function EnrollmentCard({
         <li className="flex h-full flex-col rounded-3xl border border-zinc-200 bg-white p-5 sm:p-6">
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-purple-600">
+                    <p className="text-sm font-medium text-purple-700">
                         {groupTypeLabel(enrollment.type)}
                     </p>
                     <h3 className="mt-1 text-lg font-semibold text-zinc-900">{enrollment.courseName ?? "Kurs"}</h3>
@@ -110,9 +110,9 @@ function EnrollmentCard({
                 {(enrollment.status === "Active" || enrollment.status === "Completed") && (
                     <Link
                         href={`/courses/${enrollment.courseId}`}
-                        className="rounded-full bg-[#d8c6ff] px-5 py-2.5 text-sm font-semibold text-zinc-900 transition hover:bg-[#c9b0ff]"
+                        className="rounded-full bg-lavender px-5 py-2.5 text-sm font-semibold text-zinc-900 transition hover:bg-lavender-strong"
                     >
-                        Idi na lekcije →
+                        Idi na lekcije
                     </Link>
                 )}
                 {onCancel && (
@@ -188,13 +188,13 @@ export default function MyCourses() {
     if (all.length === 0) {
         return (
             <div className="mt-6 rounded-3xl border border-dashed border-zinc-300 bg-white px-6 py-12 text-center">
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#fff3c2] text-2xl" aria-hidden="true">📚</div>
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-sun text-2xl" aria-hidden="true">📚</div>
                 <h3 className="mt-4 text-lg font-semibold text-zinc-900">Još nisi prijavljen/a ni na jedan kurs</h3>
                 <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-zinc-600">
                     Izaberi kurs i način učenja (individualno, u paru ili u grupi), a tvoje prijave će se pojaviti ovde.
                 </p>
-                <Link href="/enrollment" className="mt-5 inline-flex rounded-full bg-[#d8c6ff] px-5 py-3 text-sm font-semibold text-zinc-900 transition hover:bg-[#c9b0ff]">
-                    Prijavi se na kurs →
+                <Link href="/enrollment" className="mt-5 inline-flex rounded-full bg-lavender px-5 py-3 text-sm font-semibold text-zinc-900 transition hover:bg-lavender-strong">
+                    Prijavi se na kurs
                 </Link>
             </div>
         );
@@ -231,7 +231,7 @@ export default function MyCourses() {
 
             {completed.length > 0 && (
                 <div>
-                    <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-zinc-500">Završeni</h3>
+                    <h3 className="mb-3 text-lg font-semibold text-zinc-900">Završeni</h3>
                     <ul className="grid gap-4 md:grid-cols-2">
                         {completed.map((enrollment) => (
                             <EnrollmentCard key={enrollment.id} enrollment={enrollment} busy={false} />

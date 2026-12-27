@@ -82,35 +82,33 @@ export default function MyAccountPage() {
     }
 
     return (
-        <main className="flex-1 bg-[#fbfaff]">
-            <section className="bg-[#bdebff]">
-                <div className="mx-auto flex max-w-7xl flex-col gap-6 px-6 py-10 sm:px-8 sm:py-14 md:flex-row md:items-center md:justify-between">
+        <main className="flex-1 bg-mist">
+            <section className="bg-sky">
+                <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 sm:py-14 md:flex-row md:items-center md:justify-between">
                     <div>
-                        <span className="mb-4 inline-flex rounded-full bg-white/70 px-4 py-2 text-sm font-medium text-zinc-700">Tvoj prostor za učenje</span>
                         <h1 className="text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl">Zdravo{user ? `, ${getVagabundoName()}` : ""}! 👋</h1>
                         <p className="mt-3 max-w-2xl text-zinc-700">Ovde pratiš svoje prijave za kurseve i aktivnosti na njima.</p>
                     </div>
-                    <Link href="/courses" className="inline-flex w-fit items-center justify-center rounded-full bg-white px-6 py-3 font-semibold text-zinc-900 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-                        Pogledaj kurseve <span className="ml-2">→</span>
+                    <Link href="/courses" className="inline-flex w-fit items-center justify-center rounded-full bg-zinc-900 px-6 py-3 font-medium text-white transition hover:bg-zinc-700">
+                        Pogledaj kurseve
                     </Link>
                 </div>
             </section>
 
-            <div className="mx-auto max-w-7xl px-6 py-10 sm:px-8 sm:py-12">
+            <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
                 <section aria-labelledby="my-courses-heading">
                     <div>
-                        <p className="text-sm font-semibold uppercase tracking-[0.16em] text-purple-700">Tvoje učenje</p>
-                        <h2 id="my-courses-heading" className="mt-2 text-2xl font-bold text-zinc-900 sm:text-3xl">Moji kursevi</h2>
+                        <h2 id="my-courses-heading" className="text-2xl font-bold text-zinc-900 sm:text-3xl">Moji kursevi</h2>
                     </div>
 
                     <MyCourses />
                 </section>
 
                 {user && (
-                    <section className="mt-12 rounded-3xl border border-zinc-100 bg-white p-6 shadow-sm sm:p-8">
+                    <section className="mt-12 rounded-3xl border border-zinc-200 bg-white p-6 sm:p-8">
                         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
                             <div className="flex items-center gap-4">
-                                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#d8c6ff] text-xl font-bold text-zinc-800">
+                                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-lavender text-xl font-bold text-zinc-800">
                                     {(user.firstName || user.username || "K").charAt(0).toUpperCase()}
                                 </div>
                                 <div>
@@ -123,28 +121,28 @@ export default function MyAccountPage() {
                             </button>
                         </div>
 
-                        <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                            <div className="rounded-2xl bg-[#fbfaff] p-4">
-                                <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Korisničko ime</p>
-                                <p className="mt-1 font-medium text-zinc-800">{user.username}</p>
+                        <dl className="mt-6 grid gap-x-8 gap-y-5 border-t border-zinc-100 pt-6 sm:grid-cols-2 lg:grid-cols-4">
+                            <div>
+                                <dt className="text-sm text-zinc-500">Korisničko ime</dt>
+                                <dd className="mt-1 font-medium text-zinc-800">{user.username}</dd>
                             </div>
-                            <div className="rounded-2xl bg-[#fbfaff] p-4">
-                                <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Email</p>
-                                <p className="mt-1 break-all font-medium text-zinc-800">{user.email}</p>
+                            <div>
+                                <dt className="text-sm text-zinc-500">Email</dt>
+                                <dd className="mt-1 break-all font-medium text-zinc-800">{user.email}</dd>
                             </div>
                             {(user.firstName || user.lastName) && (
-                                <div className="rounded-2xl bg-[#fbfaff] p-4">
-                                    <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Ime i prezime</p>
-                                    <p className="mt-1 font-medium text-zinc-800">{user.firstName} {user.lastName}</p>
+                                <div>
+                                    <dt className="text-sm text-zinc-500">Ime i prezime</dt>
+                                    <dd className="mt-1 font-medium text-zinc-800">{user.firstName} {user.lastName}</dd>
                                 </div>
                             )}
                             {user.phone && (
-                                <div className="rounded-2xl bg-[#fbfaff] p-4">
-                                    <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Telefon</p>
-                                    <p className="mt-1 font-medium text-zinc-800">{user.phone}</p>
+                                <div>
+                                    <dt className="text-sm text-zinc-500">Telefon</dt>
+                                    <dd className="mt-1 font-medium text-zinc-800">{user.phone}</dd>
                                 </div>
                             )}
-                        </div>
+                        </dl>
                     </section>
                 )}
             </div>

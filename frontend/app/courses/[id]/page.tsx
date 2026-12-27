@@ -9,6 +9,8 @@ import {
     type CourseLessonItem,
     type CoursePrices,
 } from "../../../src/lib/api/courses";
+import { ArrowLeftIcon } from "../../../src/components/icons";
+import { safeHtml } from "../../../src/lib/safeHtml";
 
 type ListItem = {
     content: string;
@@ -55,7 +57,7 @@ function renderContent(content: RichText) {
                     key={i}
                     className="mb-4"
                     dangerouslySetInnerHTML={{
-                        __html: block.data.text || "",
+                        __html: safeHtml(block.data.text),
                     }}
                 />
             );
@@ -161,22 +163,18 @@ export default async function CoursePage({
     const lessons = course.lessons;
 
     return (
-        <main className="flex-1 bg-zinc-50 px-4 py-10 sm:px-6 sm:py-16">
+        <main className="flex-1 bg-mist px-4 py-10 sm:px-6 sm:py-16">
             <div className="mx-auto grid w-full max-w-5xl gap-8 lg:grid-cols-[1fr_320px]">
 
                 <section className="min-w-0">
                     <Link
                         href="/courses"
-                        className="mb-6 inline-block text-sm text-zinc-500 hover:text-zinc-900"
+                        className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-zinc-600 transition hover:text-zinc-900"
                     >
-                        ← Svi kursevi
+                        <ArrowLeftIcon /> Svi kursevi
                     </Link>
 
                     <div className="mb-8 rounded-3xl border border-zinc-200 bg-white p-6 sm:p-8">
-                        <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-purple-600">
-                            Español con Vagabundos
-                        </p>
-
                         <h1 className="mb-5 text-3xl font-bold leading-tight text-zinc-900 sm:text-4xl">
                             {course.name}
                         </h1>
@@ -214,7 +212,7 @@ export default async function CoursePage({
 
                         <Link
                             href={`/enrollment?courseId=${course.id}`}
-                            className="block w-full rounded-full bg-[#d8c6ff] px-6 py-3.5 text-center font-semibold text-zinc-900 transition hover:bg-[#c9b0ff]"
+                            className="block w-full rounded-full bg-lavender px-6 py-3.5 text-center font-semibold text-zinc-900 transition hover:bg-lavender-strong"
                         >
                             Prijavi se na kurs
                         </Link>

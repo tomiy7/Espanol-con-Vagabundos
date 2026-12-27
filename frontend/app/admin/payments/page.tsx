@@ -160,7 +160,7 @@ export default function AdminPaymentsPage() {
                                             type="button"
                                             disabled={busyId !== null}
                                             onClick={() => handle(payment, "confirm")}
-                                            className="rounded-full bg-[#d8c6ff] px-4 py-2 text-sm font-semibold text-zinc-900 transition hover:bg-[#c9b0ff] disabled:opacity-50"
+                                            className="rounded-full bg-lavender px-4 py-2 text-sm font-semibold text-zinc-900 transition hover:bg-lavender-strong disabled:opacity-50"
                                         >
                                             {busy ? "Čuvam..." : "Potvrdi uplatu"}
                                         </button>

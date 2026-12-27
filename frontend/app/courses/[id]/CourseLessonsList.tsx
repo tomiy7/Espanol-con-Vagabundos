@@ -10,6 +10,7 @@ import {
 } from "../../../src/features/progress/hooks/useLessonProgress";
 import { useCourseAccess } from "../../../src/features/groups/useCourseAccess";
 import CourseAccessBanner from "../../../src/features/groups/CourseAccessBanner";
+import { CheckIcon, ChevronRightIcon, LockIcon } from "../../../src/components/icons";
 
 function ProgressBar({ percentage }: { percentage: number }) {
     return (
@@ -129,7 +130,8 @@ export default function CourseLessonsList({
                                 {lesson.order}
                             </span>
                             <span className="min-w-0 flex-1 font-medium text-zinc-500">{lesson.title}</span>
-                            <span className="text-lg" aria-label="Zaključano" title="Zaključano">🔒</span>
+                            <LockIcon className="h-5 w-5 shrink-0 text-zinc-500" />
+                            <span className="sr-only">Zaključano</span>
                         </div>
                     );
                 }
@@ -147,7 +149,7 @@ export default function CourseLessonsList({
                                     : "bg-purple-100 text-purple-800"
                             }`}
                         >
-                            {isCompleted ? "✓" : lesson.order}
+                            {isCompleted ? <CheckIcon className="h-5 w-5" /> : lesson.order}
                         </span>
 
                         <span className="min-w-0 flex-1">
@@ -182,9 +184,7 @@ export default function CourseLessonsList({
                             </span>
                         </span>
 
-                        <span className="text-xl text-zinc-400 transition group-hover:translate-x-1 group-hover:text-purple-600">
-                            →
-                        </span>
+                        <ChevronRightIcon className="h-5 w-5 shrink-0 text-zinc-500 transition group-hover:text-purple-700" />
                     </Link>
                 );
             })}

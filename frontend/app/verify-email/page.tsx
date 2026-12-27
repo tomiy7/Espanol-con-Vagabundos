@@ -52,7 +52,6 @@ function VerifyEmail() {
     if (status === "loading") {
         return (
             <AuthCard
-                badge="Potvrda naloga"
                 title="Potvrđujem tvoju adresu..."
                 description="Samo trenutak."
             />
@@ -62,7 +61,6 @@ function VerifyEmail() {
     if (status === "success") {
         return (
             <AuthCard
-                badge="Potvrda naloga"
                 title="Email je potvrđen 🎉"
                 description="Prijavljen/a si. Vodimo te na početnu stranu..."
             >
@@ -75,7 +73,7 @@ function VerifyEmail() {
 
     if (status === "error") {
         return (
-            <AuthCard badge="Potvrda naloga" title="Potvrda nije uspela">
+            <AuthCard title="Potvrda nije uspela">
                 <AuthAlert tone="error">{error}</AuthAlert>
                 <button
                     type="button"
@@ -90,7 +88,6 @@ function VerifyEmail() {
 
     return (
         <AuthCard
-            badge="Potvrda naloga"
             title="Link više ne važi"
             description="Link je istekao (važi 24 h), već je iskorišćen ili je zamenjen novijim. Ako si već potvrdio/la nalog, samo se prijavi. U suprotnom zatraži novi link."
         >
@@ -121,7 +118,7 @@ function VerifyEmail() {
 
 export default function VerifyEmailPage() {
     return (
-        <Suspense fallback={<AuthCard badge="Potvrda naloga" title="Učitavanje..." />}>
+        <Suspense fallback={<AuthCard title="Učitavanje..." />}>
             <VerifyEmail />
         </Suspense>
     );

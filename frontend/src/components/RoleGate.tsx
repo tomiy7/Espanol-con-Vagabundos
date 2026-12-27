@@ -43,7 +43,7 @@ export default function RoleGate({
                     </p>
                     <Link
                         href="/"
-                        className="mt-6 inline-flex rounded-full bg-[#d8c6ff] px-5 py-3 text-sm font-semibold text-zinc-900 transition hover:bg-[#c9b0ff]"
+                        className="mt-6 inline-flex rounded-full bg-lavender px-5 py-3 text-sm font-semibold text-zinc-900 transition hover:bg-lavender-strong"
                     >
                         Nazad na početnu
                     </Link>

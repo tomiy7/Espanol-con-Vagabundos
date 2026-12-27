@@ -78,7 +78,7 @@ export default function BuyCourseButton({ courseId, price }: BuyCourseButtonProp
 
     if (payment) {
         return (
-            <div className="rounded-2xl bg-[#faf8ff] p-4 text-center">
+            <div className="rounded-2xl bg-mist p-4 text-center">
                 <p className="font-semibold text-zinc-900">
                     Uplatnica je spremna
                 </p>
@@ -122,7 +122,7 @@ export default function BuyCourseButton({ courseId, price }: BuyCourseButtonProp
                 type="button"
                 onClick={handleBuy}
                 disabled={loading}
-                className="w-full rounded-full bg-[#d8c6ff] px-6 py-3.5 font-semibold text-zinc-900 transition hover:bg-[#c9b0ff] hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full rounded-full bg-lavender px-6 py-3.5 font-semibold text-zinc-900 transition hover:bg-lavender-strong hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60"
             >
                 {loading ? "Kreiram uplatnicu..." : "Kupi kurs"}
             </button>

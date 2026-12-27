@@ -102,7 +102,7 @@ export default function PrivacyPage() {
             <LegalSection title="9. Izmene">
                 <p>
                     O važnijim izmenama ove politike obavestićemo te mejlom. Pogledaj i{" "}
-                    <Link href="/uslovi-koriscenja" className="font-semibold underline decoration-[#d8c6ff] decoration-2 underline-offset-4">
+                    <Link href="/uslovi-koriscenja" className="font-semibold underline decoration-lavender decoration-2 underline-offset-4">
                         Uslove korišćenja
                     </Link>
                     .

@@ -18,6 +18,7 @@ import { getUserById, getUserDisplayName, type UserDetail } from "../../../../sr
 import { getCourseOptions } from "../../../../src/lib/api/courses";
 import { getGroup } from "../../../../src/lib/api/groups";
 import PlannedStartForm from "../../../../src/features/groups/PlannedStartForm";
+import { ArrowLeftIcon } from "../../../../src/components/icons";
 
 /** Kontakti polaznika iz Auth-a; ako neki ne stigne, ostali se i dalje prikazuju. */
 async function loadContacts(userIds: string[]) {
@@ -50,8 +51,8 @@ export default function ProfessorGroupPage() {
 
     return (
         <section>
-            <Link href="/professor/groups" className="mb-5 inline-block text-sm text-zinc-500 hover:text-zinc-900">
-                ← Moje grupe
+            <Link href="/professor/groups" className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-zinc-600 hover:text-zinc-900">
+                <ArrowLeftIcon /> Moje grupe
             </Link>
 
             {group.loading && !data ? (
@@ -63,7 +64,7 @@ export default function ProfessorGroupPage() {
                     <div className="rounded-3xl border border-zinc-200 bg-white p-6 sm:p-8">
                         <div className="flex flex-wrap items-start justify-between gap-4">
                             <div>
-                                <p className="text-xs font-semibold uppercase tracking-wider text-purple-600">
+                                <p className="text-sm font-medium text-purple-700">
                                     {groupTypeLabel(data.type)}
                                 </p>
                                 <h2 className="mt-1 text-2xl font-bold text-zinc-900">{courseName}</h2>
@@ -74,14 +75,14 @@ export default function ProfessorGroupPage() {
                         </div>
 
                         <dl className="mt-6 grid gap-3 text-sm sm:grid-cols-2">
-                            <div className="rounded-2xl bg-[#fbfaff] p-4">
-                                <dt className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Polaznika</dt>
+                            <div className="rounded-2xl bg-mist p-4">
+                                <dt className="text-sm text-zinc-500">Polaznika</dt>
                                 <dd className="mt-1 font-medium text-zinc-800">
                                     {members.length} / {data.maxSize}
                                 </dd>
                             </div>
-                            <div className="rounded-2xl bg-[#fbfaff] p-4">
-                                <dt className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                            <div className="rounded-2xl bg-mist p-4">
+                                <dt className="text-sm text-zinc-500">
                                     {data.startedAt ? "Počela" : "Prijave do"}
                                 </dt>
                                 <dd className="mt-1 font-medium text-zinc-800">

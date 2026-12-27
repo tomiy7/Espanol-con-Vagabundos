@@ -66,7 +66,7 @@ export default function PlannedStartForm({
     }
 
     return (
-        <div className="mt-6 rounded-2xl border border-purple-100 bg-[#fbfaff] p-4 sm:p-5">
+        <div className="mt-6 rounded-2xl border border-purple-100 bg-mist p-4 sm:p-5">
             <h3 className="text-sm font-semibold text-zinc-900">Prvi čas</h3>
 
             <p className="mt-1 text-sm text-zinc-600">

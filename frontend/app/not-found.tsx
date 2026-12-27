@@ -14,7 +14,7 @@ export default function NotFound() {
         >
             <Link
                 href="/courses"
-                className="rounded-full border border-zinc-300 px-6 py-3 font-medium text-zinc-900 transition hover:bg-zinc-50"
+                className="rounded-full border border-zinc-300 px-6 py-3 font-medium text-zinc-900 transition hover:bg-white"
             >
                 Pogledaj kurseve
             </Link>
