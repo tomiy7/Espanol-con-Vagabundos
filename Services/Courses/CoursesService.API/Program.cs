@@ -41,6 +41,7 @@ builder.Services.AddCors(options =>
 });
 
 builder.Services.Configure<PricingOptions>(builder.Configuration.GetSection(PricingOptions.Section));
+builder.Services.Configure<PreviewOptions>(builder.Configuration.GetSection(PreviewOptions.Section));
 builder.Services.Configure<GroupsServiceOptions>(builder.Configuration.GetSection(GroupsServiceOptions.Section));
 
 builder.Services.AddScoped<ICourseRepository, CourseRepository>();

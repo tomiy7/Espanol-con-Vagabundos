@@ -32,6 +32,8 @@ services:
     environment:
       CORS_ENABLED: "true"
       CORS_ORIGIN: "http://localhost:3000"
+      # Live Preview: Directus sme da prikaze sajt u iframe-u (pri deploy-u pravi domen)
+      CONTENT_SECURITY_POLICY_DIRECTIVES__FRAME_SRC: "${FRONTEND_BASE_URL:-http://localhost:3000}"
     volumes:
       - directus_uploads:/directus/uploads
       
@@ -80,6 +82,9 @@ services:
       PAYMENTS_INTERNAL_URL: http://payments.api:8080
       DIRECTUS_INTERNAL_URL: http://directus:8055
       RESEND_API_KEY: ${RESEND_API_KEY:-}
+      # Pregled iz Directusa: kljuc iz preview adresa i token za skice pocetne
+      PREVIEW_SECRET: ${PREVIEW_SECRET:-}
+      DIRECTUS_SERVER_TOKEN: ${DIRECTUS_SERVER_TOKEN:-}
       CONTACT_TO_EMAIL: ${CONTACT_TO_EMAIL:-}
     ports:
       - "${FRONTEND_PORT:-3000}:3000"

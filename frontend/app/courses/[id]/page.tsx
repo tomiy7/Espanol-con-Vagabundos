@@ -10,6 +10,8 @@ import {
     type CoursePrices,
 } from "../../../src/lib/api/courses";
 import { ArrowLeftIcon } from "../../../src/components/icons";
+import PreviewBanner from "../../../src/components/PreviewBanner";
+import { getPreviewSecret } from "../../../src/lib/preview";
 import { safeHtml } from "../../../src/lib/safeHtml";
 
 type ListItem = {
@@ -149,12 +151,15 @@ function CoursePriceList({ prices }: { prices: CoursePrices }) {
 
 export default async function CoursePage({
                                              params,
+                                             searchParams,
                                          }: {
     params: Promise<{ id: string }>;
+    searchParams: Promise<{ preview?: string }>;
 }) {
     const { id } = await params;
+    const previewSecret = getPreviewSecret((await searchParams).preview);
 
-    const course = await getCourse(id);
+    const course = await getCourse(id, previewSecret);
 
     if (!course) {
         notFound();
@@ -163,6 +168,8 @@ export default async function CoursePage({
     const lessons = course.lessons;
 
     return (
+        <>
+        {previewSecret && <PreviewBanner />}
         <main className="flex-1 bg-mist px-4 py-10 sm:px-6 sm:py-16">
             <div className="mx-auto grid w-full max-w-5xl gap-8 lg:grid-cols-[1fr_320px]">
 
@@ -188,6 +195,7 @@ export default async function CoursePage({
                         <CourseLessonsList
                             lessons={lessons}
                             courseId={id}
+                            linkQuery={previewSecret ? `?preview=${encodeURIComponent(previewSecret)}` : ""}
                         />
                     ) : (
                         <section>
@@ -240,5 +248,6 @@ export default async function CoursePage({
                 </aside>
             </div>
         </main>
+        </>
     );
 }

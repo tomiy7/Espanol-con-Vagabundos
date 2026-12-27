@@ -17,27 +17,27 @@ public class CourseRepository : ICourseRepository
     public Task<List<Course>> GetPublishedCoursesAsync(CancellationToken cancellationToken) =>
         _context.Courses.AsNoTracking().Where(c => c.IsPublished).ToListAsync(cancellationToken);
 
-    public Task<Course?> GetPublishedBySlugWithLessonsAsync(string slug, CancellationToken cancellationToken) =>
+    public Task<Course?> GetPublishedBySlugWithLessonsAsync(string slug, CancellationToken cancellationToken, bool includeUnpublished = false) =>
         _context.Courses.AsNoTracking()
-            .Include(c => c.Lessons.Where(l => l.IsPublished && l.IsVisible))
+            .Include(c => c.Lessons.Where(l => includeUnpublished || (l.IsPublished && l.IsVisible)))
                 .ThenInclude(l => l.Sections)
-            .FirstOrDefaultAsync(c => c.Slug == slug && c.IsPublished, cancellationToken);
+            .FirstOrDefaultAsync(c => c.Slug == slug && (includeUnpublished || c.IsPublished), cancellationToken);
 
-    public Task<Course?> GetPublishedByIdWithLessonsAsync(Guid id, CancellationToken cancellationToken) =>
+    public Task<Course?> GetPublishedByIdWithLessonsAsync(Guid id, CancellationToken cancellationToken, bool includeUnpublished = false) =>
         _context.Courses.AsNoTracking()
-            .Include(c => c.Lessons.Where(l => l.IsPublished && l.IsVisible))
+            .Include(c => c.Lessons.Where(l => includeUnpublished || (l.IsPublished && l.IsVisible)))
                 .ThenInclude(l => l.Sections)
-            .FirstOrDefaultAsync(c => c.Id == id && c.IsPublished, cancellationToken);
+            .FirstOrDefaultAsync(c => c.Id == id && (includeUnpublished || c.IsPublished), cancellationToken);
 
     public Task<Course?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
         _context.Courses.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
-    public Task<Lesson?> GetLessonAsync(Guid id, CancellationToken cancellationToken) =>
+    public Task<Lesson?> GetLessonAsync(Guid id, CancellationToken cancellationToken, bool includeUnpublished = false) =>
         _context.Lessons.AsNoTracking()
             .Include(l => l.Course)
             .Include(l => l.Sections)
             .Include(l => l.Tasks)
-            .FirstOrDefaultAsync(l => l.Id == id && l.IsPublished && l.IsVisible, cancellationToken);
+            .FirstOrDefaultAsync(l => l.Id == id && (includeUnpublished || (l.IsPublished && l.IsVisible)), cancellationToken);
 
     public async Task<List<(Guid Id, int Order)>> GetLessonOrderAsync(Guid courseId, CancellationToken cancellationToken)
     {

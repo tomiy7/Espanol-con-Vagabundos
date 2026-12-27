@@ -1,4 +1,6 @@
-﻿using System.Text.Json;
+﻿using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using CoursesService.API.Access;
 using CoursesService.API.DTOs;
 using CoursesService.API.Entities;
@@ -20,17 +22,20 @@ public class CoursesController : ApiControllerBase
     private readonly ICourseRepository _courseRepository;
     private readonly IGroupsAccessClient _groupsAccess;
     private readonly PricingOptions _pricing;
+    private readonly PreviewOptions _preview;
     private readonly ILogger<CoursesController> _logger;
 
     public CoursesController(
         ICourseRepository repo,
         IGroupsAccessClient groupsAccess,
         IOptions<PricingOptions> pricing,
+        IOptions<PreviewOptions> preview,
         ILogger<CoursesController> logger)
     {
         _courseRepository = repo;
         _groupsAccess = groupsAccess;
         _pricing = pricing.Value;
+        _preview = preview.Value;
         _logger = logger;
     }
 
@@ -74,13 +79,24 @@ public class CoursesController : ApiControllerBase
     [ProducesResponseType(typeof(CourseDetailDto), StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(Guid courseId, CancellationToken cancellationToken) =>
-        Detail(await _courseRepository.GetPublishedByIdWithLessonsAsync(courseId, cancellationToken));
+        Detail(await _courseRepository.GetPublishedByIdWithLessonsAsync(courseId, cancellationToken, IsPreview));
 
     [HttpGet("{slug}")]
     [ProducesResponseType(typeof(CourseDetailDto), StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetBySlug(string slug, CancellationToken cancellationToken) =>
-        Detail(await _courseRepository.GetPublishedBySlugWithLessonsAsync(slug, cancellationToken));
+        Detail(await _courseRepository.GetPublishedBySlugWithLessonsAsync(slug, cancellationToken, IsPreview));
+
+    // Prazan kljuc u konfiguraciji = pregled iskljucen.
+    private bool IsPreview
+    {
+        get
+        {
+            var sent = Request.Headers["X-Preview-Secret"].ToString();
+            return _preview.Secret.Length > 0 && CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(sent), Encoding.UTF8.GetBytes(_preview.Secret));
+        }
+    }
 
     private IActionResult Detail(Course? course)
     {
@@ -124,7 +140,8 @@ public class CoursesController : ApiControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> GetLesson(Guid lessonId, CancellationToken cancellationToken)
     {
-        var lesson = await _courseRepository.GetLessonAsync(lessonId, cancellationToken);
+        // Osoblje vidi i neobjavljenu lekciju (pregled pre objave iz Directusa).
+        var lesson = await _courseRepository.GetLessonAsync(lessonId, cancellationToken, IsStaff);
         if (lesson == null || (!IsStaff && !lesson.Course.IsPublished))
             return ProblemWithCode(StatusCodes.Status404NotFound, ErrorCodes.LessonNotFound, "Lesson does not exist.");
 

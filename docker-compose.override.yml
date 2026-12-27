@@ -60,6 +60,8 @@ services:
       - "5002:8080"
     environment:
       - ConnectionStrings__Default=Host=coursesdb;Port=5432;Database=coursesdb;Username=postgres;Password=${DB_PASSWORD}
+      # Pregled iz Directusa (neobjavljeni kursevi/lekcije); isti kljuc ima i frontend
+      - Preview__Secret=${PREVIEW_SECRET:-}
       - Jwt__Secret=${JWT_SECRET}
       # Courses pita Groups da li ucenik sme da otvori lekciju (GET /enrollments/access).
       - GroupsService__BaseUrl=http://groups.api:8080

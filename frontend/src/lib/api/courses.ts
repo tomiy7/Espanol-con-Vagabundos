@@ -68,10 +68,14 @@ export async function getCourses() {
     return [...courses].sort((a, b) => a.name.localeCompare(b.name, "sr"));
 }
 
-/** Objavljen kurs sa listom lekcija (javno). null = ne postoji ili nije objavljen. */
-export async function getCourse(courseId: string) {
+/** Objavljen kurs sa listom lekcija (javno). null = ne postoji ili nije objavljen.
+ *  Sa previewSecret (pregled iz Directusa) i neobjavljen kurs i lekcije. */
+export async function getCourse(courseId: string, previewSecret?: string) {
     try {
-        return await apiRequest<CourseDetail>("courses", `/courses/${courseId}`, { cache: "no-store" });
+        return await apiRequest<CourseDetail>("courses", `/courses/${courseId}`, {
+            cache: "no-store",
+            headers: previewSecret ? { "X-Preview-Secret": previewSecret } : {},
+        });
     } catch (error) {
         if (error instanceof ApiError && (error.status === 404 || error.status === 400)) {
             return null;

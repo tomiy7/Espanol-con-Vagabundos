@@ -2,6 +2,8 @@
 import { getApiBaseUrl } from "../src/lib/api/config";
 import Link from "next/link";
 import { safeHtml } from "../src/lib/safeHtml";
+import PreviewBanner from "../src/components/PreviewBanner";
+import { getPreviewSecret } from "../src/lib/preview";
 
 type ListItem = {
     content: string;
@@ -37,12 +39,17 @@ const FALLBACK_HOMEPAGE: Homepage = {
     content: null,
 };
 
-async function getHomepage(): Promise<Homepage> {
+// version: skica iz Directusa (samo u pregledu), cita se serverskim tokenom.
+async function getHomepage(version?: string): Promise<Homepage> {
+    const token = process.env.DIRECTUS_SERVER_TOKEN;
+    const draft = version && version !== "main" && token ? version : undefined;
+
     try {
         const res = await fetch(
-            `${getApiBaseUrl("directus")}/items/homepage`,
+            `${getApiBaseUrl("directus")}/items/homepage${draft ? `?version=${encodeURIComponent(draft)}` : ""}`,
             {
                 cache: "no-store",
+                headers: draft ? { Authorization: `Bearer ${token}` } : {},
             }
         );
 
@@ -238,11 +245,18 @@ function renderContent(content: Homepage["content"]) {
     return renderedBlocks;
 }
 
-export default async function Home() {
-    const homepage = await getHomepage();
+export default async function Home({
+                                       searchParams,
+                                   }: {
+    searchParams: Promise<{ preview?: string; version?: string }>;
+}) {
+    const { preview, version } = await searchParams;
+    const isPreview = Boolean(getPreviewSecret(preview));
+    const homepage = await getHomepage(isPreview ? version : undefined);
 
     return (
         <div className="flex flex-1 flex-col bg-white">
+            {isPreview && <PreviewBanner />}
 
             {/* HERO */}
 

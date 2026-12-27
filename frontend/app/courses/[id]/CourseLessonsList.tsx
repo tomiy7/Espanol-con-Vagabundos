@@ -33,9 +33,12 @@ function ProgressBar({ percentage }: { percentage: number }) {
 export default function CourseLessonsList({
                                               lessons,
                                               courseId,
+                                              linkQuery = "",
                                           }: {
     lessons: Lesson[];
     courseId: string;
+    // "?preview=..." u pregledu iz Directusa, da linkovi ka lekcijama ostanu u pregledu.
+    linkQuery?: string;
 }) {
     // ID-jevi sekcija stizu uz listu lekcija (GET /courses/{id}), bez sadrzaja.
     const lessonSections = useMemo<LessonSectionsMap>(
@@ -139,7 +142,7 @@ export default function CourseLessonsList({
                 return (
                     <Link
                         key={lesson.id}
-                        href={`/courses/${courseId}/lessons/${lesson.id}`}
+                        href={`/courses/${courseId}/lessons/${lesson.id}${linkQuery}`}
                         className="group flex items-center gap-4 rounded-2xl border border-zinc-200 bg-white p-4 transition hover:border-purple-300 hover:shadow-sm sm:p-5"
                     >
                         <span
