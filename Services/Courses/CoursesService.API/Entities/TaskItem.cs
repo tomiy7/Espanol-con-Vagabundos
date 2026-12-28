@@ -29,8 +29,9 @@ public class TaskItem
     [Column("correct_answer")]
     public string? CorrectAnswer { get; set; }
 
+    // U bazi je real (Directus); decimal bi pukao pri citanju.
     [Column("points")]
-    public decimal Points { get; set; }
+    public float Points { get; set; }
 
     [Column("order")]
     public int Order { get; set; }

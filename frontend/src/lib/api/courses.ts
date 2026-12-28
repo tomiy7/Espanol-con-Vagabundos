@@ -51,6 +51,16 @@ export type LessonDetail = {
     order: number;
     recordingUrl: string | null;
     sections: LessonSection[];
+    /** Zadaci za vezbu (bez tacnog odgovora; predaja jos ne postoji). */
+    tasks?: LessonTask[];
+};
+
+export type LessonTask = {
+    id: string;
+    type: string;
+    question: string;
+    points: number;
+    order: number;
 };
 
 /** Greske GET /courses/lessons/{id} (vidi docs/FRONTEND-INTEGRATION.md 5). */

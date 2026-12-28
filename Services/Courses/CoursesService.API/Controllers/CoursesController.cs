@@ -205,7 +205,7 @@ public class CoursesController : ApiControllerBase
             Id = t.Id,
             Type = t.Type,
             Question = t.Question,
-            Points = t.Points,
+            Points = (decimal)t.Points,
             Order = t.Order
         }).ToList()
     };

@@ -184,6 +184,15 @@ function ProgressBar({ percentage }: { percentage: number }) {
     );
 }
 
+// 1 bod, 2-4 boda, 5+ bodova (i 11-14 bodova).
+function formatPoints(points: number) {
+    const n = Math.abs(points) % 100;
+    const last = n % 10;
+    const word = n >= 11 && n <= 14 ? "bodova" : last === 1 ? "bod" : last >= 2 && last <= 4 ? "boda" : "bodova";
+
+    return `${points} ${word}`;
+}
+
 export default function LessonAccordion({
                                             lessons,
                                             courseId,
@@ -223,6 +232,7 @@ export default function LessonAccordion({
 
     const lessonDetail = content.data?.id === currentLessonId ? content.data : null;
     const sections = lessonDetail?.sections ?? [];
+    const tasks = [...(lessonDetail?.tasks ?? [])].sort((a, b) => a.order - b.order);
     const loading = canLoadContent && !lessonDetail && content.error === undefined;
     const error = content.error !== undefined ? lessonErrorText(content.error) : "";
     const recordingUrl = lessonDetail?.recordingUrl ?? null;
@@ -441,6 +451,27 @@ export default function LessonAccordion({
                                             <p className="text-sm text-zinc-500">
                                                 Sadržaj lekcije biće uskoro dostupan.
                                             </p>
+                                        )}
+
+                                        {tasks.length > 0 && (
+                                            <section className="rounded-xl bg-sun/60 p-4 sm:p-5">
+                                                <h3 className="text-lg font-semibold text-zinc-900">Zadaci za vežbu</h3>
+                                                <p className="mt-1 text-sm text-zinc-600">
+                                                    Uradi ih pre sledećeg časa, odgovore prolazimo zajedno.
+                                                </p>
+                                                <ol className="mt-4 list-decimal space-y-3 pl-5 marker:font-semibold marker:text-zinc-900">
+                                                    {tasks.map((task) => (
+                                                        <li key={task.id} className="pl-1">
+                                                            <span className="text-zinc-800">{task.question}</span>
+                                                            {task.points > 0 && (
+                                                                <span className="ml-2 whitespace-nowrap text-sm text-zinc-500">
+                                                                    ({formatPoints(task.points)})
+                                                                </span>
+                                                            )}
+                                                        </li>
+                                                    ))}
+                                                </ol>
+                                            </section>
                                         )}
                                     </div>
                                 )}
