@@ -6,6 +6,8 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import GroupPicker from "../../src/features/groups/GroupPicker";
 import { coursePriceLabel, formatRsd, getCourses, type CourseListItem } from "../../src/lib/api/courses";
 import { ArrowLeftIcon, CheckIcon } from "../../src/components/icons";
+import ContactForm from "../ContactForm";
+import { useAuth } from "../../src/hooks/useAuth";
 
 type Course = CourseListItem;
 
@@ -47,7 +49,9 @@ function EnrollmentContent() {
     const [selectedCourseId, setSelectedCourseId] = useState(requestedCourseId ?? "");
     const [selectedType, setSelectedType] = useState<EnrollmentType | "">("");
     const [partnerEmail, setPartnerEmail] = useState("");
-    const [notice, setNotice] = useState("");
+    // Individualno i u paru: prijava ide kao poruka (kontakt forma), dok backend nema te tokove.
+    const [showRequest, setShowRequest] = useState(false);
+    const { user } = useAuth();
 
     useEffect(() => {
         let active = true;
@@ -81,8 +85,18 @@ function EnrollmentContent() {
     );
 
     function handleContinue() {
-        // Individualno i u paru jos nemaju podrsku na backendu (lista profesora, pretraga po mejlu).
-        setNotice("Prijave za individualnu nastavu i nastavu u paru za sada primamo preko kontakt forme na dnu stranice. Napiši nam kurs i termine koji ti odgovaraju (i mejl osobe sa kojom se prijavljuješ) i javićemo ti se.");
+        setShowRequest(true);
+    }
+
+    function requestMessage() {
+        const course = selectedCourse ? `„${selectedCourse.name}”` : "";
+        const partner = partnerEmail.trim();
+
+        if (selectedType === "pair") {
+            return `Želim da se prijavim na kurs ${course}, nastava u paru${partner ? ` sa osobom: ${partner}` : ""}.\nTermini koji nam odgovaraju: `;
+        }
+
+        return `Želim da se prijavim na kurs ${course}, individualna nastava.\nTermini koji mi odgovaraju: `;
     }
 
     return (
@@ -124,7 +138,7 @@ function EnrollmentContent() {
                                     <button
                                         key={course.id}
                                         type="button"
-                                        onClick={() => { setSelectedCourseId(course.id); setNotice(""); }}
+                                        onClick={() => { setSelectedCourseId(course.id); setShowRequest(false); }}
                                         aria-pressed={selected}
                                         className={`flex items-center justify-between gap-4 rounded-2xl border p-4 text-left transition ${selected ? "border-purple-400 bg-purple-50 ring-2 ring-purple-100" : "border-zinc-200 bg-white hover:border-purple-200 hover:bg-purple-50/40"}`}
                                     >
@@ -156,7 +170,7 @@ function EnrollmentContent() {
                                 <button
                                     key={option.id}
                                     type="button"
-                                    onClick={() => { setSelectedType(option.id); setNotice(""); }}
+                                    onClick={() => { setSelectedType(option.id); setShowRequest(false); }}
                                     aria-pressed={selected}
                                     className={`rounded-2xl border p-5 text-left transition ${selected ? "border-purple-400 bg-purple-50 ring-2 ring-purple-100" : "border-zinc-200 bg-white hover:border-purple-300"}`}
                                 >
@@ -183,7 +197,7 @@ function EnrollmentContent() {
                                 <>
                                     <h3 className="text-lg font-semibold text-zinc-900">Individualna nastava</h3>
                                     <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-600">
-                                        Časovi jedan na jedan, sa profesorom i terminom koji dogovaramo zajedno sa tobom. Klikni „Nastavi” da vidiš kako da nam pošalješ prijavu.
+                                        Časovi jedan na jedan, sa profesorom i terminom koji dogovaramo zajedno sa tobom. Klikni „Nastavi” i pošalji nam prijavu.
                                     </p>
                                 </>
                             )}
@@ -200,7 +214,7 @@ function EnrollmentContent() {
                                         type="email"
                                         autoComplete="email"
                                         value={partnerEmail}
-                                        onChange={(event) => { setPartnerEmail(event.target.value); setNotice(""); }}
+                                        onChange={(event) => { setPartnerEmail(event.target.value); setShowRequest(false); }}
                                         placeholder="ime@email.com"
                                         className="mt-2 w-full max-w-md rounded-xl border border-zinc-300 bg-white px-4 py-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-purple-400 focus:ring-2 focus:ring-purple-100"
                                     />
@@ -236,7 +250,21 @@ function EnrollmentContent() {
                         </button>
                     </div>
                     )}
-                    {notice && <p role="status" className="mt-4 rounded-xl border border-purple-100 bg-purple-50 px-4 py-3 text-sm leading-6 text-purple-900">{notice}</p>}
+                    {showRequest && selectedType !== "group" && (
+                        <div className="mt-6 rounded-2xl bg-lavender p-5 sm:p-7">
+                            <h3 className="text-lg font-semibold text-zinc-900">Pošalji prijavu</h3>
+                            <p className="mb-5 mt-1 text-sm leading-6 text-zinc-700">
+                                Dopuni termine koji ti odgovaraju i pošalji. Javljamo ti se mejlom da dogovorimo profesora i početak.
+                            </p>
+                            <ContactForm
+                                key={`${selectedCourseId}-${selectedType}`}
+                                defaultName={[user?.firstName, user?.lastName].filter(Boolean).join(" ")}
+                                defaultEmail={user?.email}
+                                defaultMessage={requestMessage()}
+                                submitLabel="Pošalji prijavu"
+                            />
+                        </div>
+                    )}
                 </section>
             </div>
         </main>

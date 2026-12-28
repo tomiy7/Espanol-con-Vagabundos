@@ -4,13 +4,16 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../src/hooks/useAuth";
-import { ChevronDownIcon } from "../src/components/icons";
+import { ChevronDownIcon, CloseIcon, MenuIcon } from "../src/components/icons";
 
 const navLinkClass =
     "rounded-md px-1 py-1 text-zinc-800 underline-offset-[6px] decoration-2 decoration-zinc-900/40 transition hover:text-zinc-950 hover:underline aria-[current=page]:underline aria-[current=page]:decoration-zinc-900";
 
 const menuItemClass =
     "block w-full px-4 py-2.5 text-left text-sm text-zinc-700 transition hover:bg-sun focus-visible:bg-sun";
+
+const mobileLinkClass =
+    "block rounded-xl px-3 py-3 text-base font-medium text-zinc-800 transition hover:bg-white/70 aria-[current=page]:bg-white/70";
 
 export default function Header() {
     const router = useRouter();
@@ -24,21 +27,30 @@ export default function Header() {
     } = useAuth();
 
     const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const [isMobileOpen, setIsMobileOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
+    const headerRef = useRef<HTMLElement>(null);
 
-    // Meni se zatvara na Escape i na klik van njega.
+    // Meniji se zatvaraju na Escape i na klik van njih.
     useEffect(() => {
-        if (!isMenuOpen) return;
+        if (!isMenuOpen && !isMobileOpen) return;
 
         function handlePointer(event: PointerEvent) {
-            if (!menuRef.current?.contains(event.target as Node)) {
+            const target = event.target as Node;
+
+            if (!menuRef.current?.contains(target)) {
                 setIsMenuOpen(false);
+            }
+
+            if (!headerRef.current?.contains(target)) {
+                setIsMobileOpen(false);
             }
         }
 
         function handleKey(event: KeyboardEvent) {
             if (event.key === "Escape") {
                 setIsMenuOpen(false);
+                setIsMobileOpen(false);
             }
         }
 
@@ -49,15 +61,22 @@ export default function Header() {
             document.removeEventListener("pointerdown", handlePointer);
             document.removeEventListener("keydown", handleKey);
         };
-    }, [isMenuOpen]);
+    }, [isMenuOpen, isMobileOpen]);
+
+    function closeMobile() {
+        setIsMobileOpen(false);
+    }
 
     function handleLogout() {
         logout();
         setIsMenuOpen(false);
+        setIsMobileOpen(false);
         router.push("/");
     }
 
     function handleAboutClick(event: React.MouseEvent<HTMLAnchorElement>) {
+        setIsMobileOpen(false);
+
         if (pathname === "/") {
             event.preventDefault();
 
@@ -100,7 +119,7 @@ export default function Header() {
     }
 
     return (
-        <header className="sticky top-0 z-40 w-full border-b border-zinc-900/10 bg-lavender">
+        <header ref={headerRef} className="sticky top-0 z-40 w-full border-b border-zinc-900/10 bg-lavender">
             <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
 
                 <Link
@@ -110,12 +129,23 @@ export default function Header() {
                     Español con Vagabundos
                 </Link>
 
-                <nav aria-label="Glavna navigacija" className="flex items-center gap-2 whitespace-nowrap text-[15px] font-medium sm:gap-5">
+                <button
+                    type="button"
+                    onClick={() => setIsMobileOpen(!isMobileOpen)}
+                    aria-expanded={isMobileOpen}
+                    aria-controls="mobile-menu"
+                    className="flex items-center gap-2 rounded-full bg-white/70 px-3 py-2 text-[15px] font-medium text-zinc-800 transition hover:bg-white sm:hidden"
+                >
+                    {isMobileOpen ? <CloseIcon className="h-5 w-5" /> : <MenuIcon className="h-5 w-5" />}
+                    Meni
+                </button>
+
+                <nav aria-label="Glavna navigacija" className="hidden items-center gap-5 whitespace-nowrap text-[15px] font-medium sm:flex">
 
                     <Link
                         href="/#o-nama"
                         onClick={handleAboutClick}
-                        className={`hidden sm:inline ${navLinkClass}`}
+                        className={navLinkClass}
                     >
                         O nama
                     </Link>
@@ -127,7 +157,7 @@ export default function Header() {
                     <Link
                         href="/enrollment"
                         aria-current={currentFor("/enrollment")}
-                        className={`hidden sm:inline ${navLinkClass}`}
+                        className={navLinkClass}
                     >
                         Prijava na kurs
                     </Link>
@@ -140,7 +170,7 @@ export default function Header() {
                                 onClick={() => setIsMenuOpen(!isMenuOpen)}
                                 aria-expanded={isMenuOpen}
                                 aria-controls="account-menu"
-                                className="flex max-w-[11rem] items-center gap-2 rounded-full bg-white/70 py-1.5 pl-3 pr-2.5 text-zinc-800 transition hover:bg-white sm:max-w-none"
+                                className="flex items-center gap-2 rounded-full bg-white/70 py-1.5 pl-3 pr-2.5 text-zinc-800 transition hover:bg-white"
                             >
                                 <svg
                                     xmlns="http://www.w3.org/2000/svg"
@@ -220,6 +250,65 @@ export default function Header() {
                     )}
                 </nav>
             </div>
+
+            {isMobileOpen && (
+                <nav
+                    id="mobile-menu"
+                    aria-label="Meni"
+                    className="border-t border-zinc-900/10 px-4 pb-4 pt-2 sm:hidden"
+                >
+                    <Link href="/#o-nama" onClick={handleAboutClick} className={mobileLinkClass}>
+                        O nama
+                    </Link>
+                    <Link href="/courses" onClick={closeMobile} aria-current={currentFor("/courses")} className={mobileLinkClass}>
+                        Kursevi
+                    </Link>
+                    <Link href="/enrollment" onClick={closeMobile} aria-current={currentFor("/enrollment")} className={mobileLinkClass}>
+                        Prijava na kurs
+                    </Link>
+
+                    <div className="my-2 border-t border-zinc-900/10" />
+
+                    {loading ? null : isAuthenticated ? (
+                        <>
+                            <p className="px-3 pb-1 pt-2 text-sm text-zinc-600">{getVagabundoName()}</p>
+                            <Link href="/my-account" onClick={closeMobile} aria-current={currentFor("/my-account")} className={mobileLinkClass}>
+                                Moj nalog
+                            </Link>
+                            {user?.role === "admin" && (
+                                <Link href="/admin" onClick={closeMobile} aria-current={currentFor("/admin")} className={mobileLinkClass}>
+                                    Admin panel
+                                </Link>
+                            )}
+                            {user?.role === "professor" && (
+                                <Link href="/professor" onClick={closeMobile} aria-current={currentFor("/professor")} className={mobileLinkClass}>
+                                    Profesorski panel
+                                </Link>
+                            )}
+                            <button type="button" onClick={handleLogout} className={`${mobileLinkClass} w-full text-left`}>
+                                Odjavi se
+                            </button>
+                        </>
+                    ) : (
+                        <div className="grid grid-cols-2 gap-3 pt-2">
+                            <Link
+                                href="/login"
+                                onClick={closeMobile}
+                                className="rounded-full border border-zinc-900/20 bg-white px-4 py-2.5 text-center font-medium text-zinc-900"
+                            >
+                                Prijava
+                            </Link>
+                            <Link
+                                href="/register"
+                                onClick={closeMobile}
+                                className="rounded-full bg-zinc-900 px-4 py-2.5 text-center font-medium text-white"
+                            >
+                                Registracija
+                            </Link>
+                        </div>
+                    )}
+                </nav>
+            )}
         </header>
     );
 }

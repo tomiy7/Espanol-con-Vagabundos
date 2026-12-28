@@ -4,7 +4,20 @@ import { useState } from "react";
 
 type Status = "idle" | "sending" | "sent" | "error";
 
-export default function ContactForm() {
+type ContactFormProps = {
+    // Popunjeno unapred, npr. prijava za individualnu nastavu sa stranice za prijavu.
+    defaultName?: string;
+    defaultEmail?: string;
+    defaultMessage?: string;
+    submitLabel?: string;
+};
+
+export default function ContactForm({
+                                        defaultName,
+                                        defaultEmail,
+                                        defaultMessage,
+                                        submitLabel = "Pošalji poruku",
+                                    }: ContactFormProps = {}) {
     const [status, setStatus] = useState<Status>("idle");
     const [message, setMessage] = useState("");
 
@@ -57,6 +70,7 @@ export default function ContactForm() {
                 required
                 minLength={2}
                 maxLength={80}
+                defaultValue={defaultName}
                 placeholder="Tvoje ime"
                 className={inputClass}
             />
@@ -66,6 +80,7 @@ export default function ContactForm() {
                 type="email"
                 required
                 maxLength={254}
+                defaultValue={defaultEmail}
                 placeholder="Tvoj email"
                 className={inputClass}
             />
@@ -75,7 +90,8 @@ export default function ContactForm() {
                 required
                 minLength={10}
                 maxLength={2000}
-                rows={4}
+                rows={defaultMessage ? 6 : 4}
+                defaultValue={defaultMessage}
                 placeholder="Kako možemo da ti pomognemo?"
                 className={`${inputClass} resize-none`}
             />
@@ -95,7 +111,7 @@ export default function ContactForm() {
                 disabled={status === "sending"}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-zinc-900 px-6 py-3 text-sm font-semibold text-white transition hover:bg-zinc-700 disabled:opacity-60"
             >
-                {status === "sending" ? "Šaljem..." : "Pošalji poruku"}
+                {status === "sending" ? "Šaljem..." : submitLabel}
             </button>
 
             {message && (

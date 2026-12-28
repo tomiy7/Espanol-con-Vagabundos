@@ -75,6 +75,7 @@ services:
         NEXT_PUBLIC_GROUPS_URL: ${PUBLIC_GROUPS_URL:-http://localhost:5003}
         NEXT_PUBLIC_PAYMENTS_URL: ${PUBLIC_PAYMENTS_URL:-http://localhost:5004}
         NEXT_PUBLIC_DIRECTUS_URL: ${PUBLIC_DIRECTUS_URL:-http://localhost:8055}
+        NEXT_PUBLIC_SITE_URL: ${FRONTEND_BASE_URL:-http://localhost:3000}
     environment:
       AUTH_INTERNAL_URL: http://auth.api:8080
       COURSES_INTERNAL_URL: http://courses.api:8080
