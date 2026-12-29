@@ -7,7 +7,7 @@
 
 public record EnrollmentCreated(Guid EnrollmentId, Guid UserId, Guid CourseId, string Type);
 
-public record PartnerInvited(Guid InvitationId, Guid InviterEnrollmentId, Guid InviteeUserId);
+public record PartnerInvited(Guid InvitationId, Guid InviterEnrollmentId, string InviteeEmail);
 
 public record InvitationAccepted(Guid InvitationId, Guid GroupId);
 

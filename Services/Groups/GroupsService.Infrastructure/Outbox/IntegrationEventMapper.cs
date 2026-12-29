@@ -71,13 +71,13 @@ public static class IntegrationEventMapper
 
         // ---------- pozivnica za par ----------
         (PartnerInvitation i, DomainEvents.PartnerInvited) => new Contracts.PartnerInvited(
-            i.Id, i.InviterUserId, i.InviteeUserId, i.CourseId, i.Token, i.ExpiresAt),
+            i.Id, i.InviterUserId, i.InviteeEmail!, i.CourseId, i.Token, i.ExpiresAt),
 
         (PartnerInvitation i, DomainEvents.InvitationAccepted a) => new Contracts.InvitationAccepted(
-            i.Id, a.GroupId, i.InviterUserId, i.InviteeUserId, i.CourseId),
+            i.Id, a.GroupId, i.InviterUserId, i.InviteeUserId!.Value, i.CourseId),
 
         (PartnerInvitation i, DomainEvents.InvitationDeclined) => new Contracts.InvitationDeclined(
-            i.Id, i.InviterUserId, i.InviteeUserId, i.CourseId),
+            i.Id, i.InviterUserId, i.InviteeUserId!.Value, i.CourseId),
 
         _ => null
     };

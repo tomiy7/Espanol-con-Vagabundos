@@ -19,6 +19,9 @@ public class UnexpectedErrorTests : ApiTestBase
     {
         public Task<UserContact?> GetUserContactAsync(Guid userId, CancellationToken ct = default) =>
             throw new InvalidOperationException(Secret);
+
+        public Task<bool> IsProfessorAsync(Guid userId, CancellationToken ct) =>
+            throw new InvalidOperationException(Secret);
     }
 
     private static async Task AssertInternalErrorWithoutDetails(HttpResponseMessage response, params string[] mustNotContain)

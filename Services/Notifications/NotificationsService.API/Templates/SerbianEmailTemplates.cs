@@ -34,12 +34,13 @@ public sealed class SerbianEmailTemplates : IEmailTemplates
         return $"{Date(utc)} u {local:HH\\:mm}";
     }
 
-    public EmailMessage PartnerInvited(string? inviteeName, string? inviterName, string? course, string link, DateTime expiresAtUtc)
+    public EmailMessage PartnerInvited(string? inviterName, string? course, string link, DateTime expiresAtUtc)
     {
         var who = string.IsNullOrWhiteSpace(inviterName) ? "Jedan polaznik" : inviterName;
-        return Mail(inviteeName)
+        return Mail(null)
             .Paragraph($"{who} te poziva da zajedno pohađate {Course(course)} u paru.")
             .Paragraph($"Poziv važi do {DateTimeText(expiresAtUtc)}. Ako ne želiš da se upišeš, poziv možeš da odbiješ na istoj stranici.")
+            .Paragraph("Ako nemaš nalog, registruj se ovim mejlom.")
             .Button("Pogledaj poziv", link)
             .Build("Poziv za učenje u paru");
     }

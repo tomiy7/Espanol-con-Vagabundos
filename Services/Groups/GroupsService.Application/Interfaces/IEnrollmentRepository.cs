@@ -11,4 +11,8 @@ public interface IEnrollmentRepository : IAsyncRepository<Enrollment>
     // Zavrsen kurs se ne pohadja ponovo, pa i Completed blokira novi upis; otkazan ne
     // blokira. Po definiciji ih je najvise jedan.
     Task<Enrollment?> GetNonCancelledAsync(Guid userId, Guid courseId);
+
+    // Profesor kog je ucenik izabrao, po individualnoj grupi (grupa -> profesor).
+    Task<Dictionary<Guid, Guid>> GetRequestedProfessorsAsync(
+        IReadOnlyCollection<Guid> groupIds, CancellationToken cancellationToken);
 }

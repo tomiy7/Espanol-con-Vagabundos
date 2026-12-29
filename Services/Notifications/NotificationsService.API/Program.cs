@@ -65,7 +65,7 @@ if (args is ["send-test-email", var testRecipient])
 {
     using var scope = app.Services.CreateScope();
     var sample = scope.ServiceProvider.GetRequiredService<IEmailTemplates>().PartnerInvited(
-        "Test", "Español con Vagabundos", "Probni kurs", "http://localhost:3000/invitations/test", DateTime.UtcNow.AddDays(5));
+        "Español con Vagabundos", "Probni kurs", "http://localhost:3000/invitations/test", DateTime.UtcNow.AddDays(5));
     await scope.ServiceProvider.GetRequiredService<IEmailSender>().SendAsync(
         testRecipient, null, sample with { Subject = "[TEST] " + sample.Subject }, CancellationToken.None);
     Console.WriteLine($"Test email sent to {testRecipient}.");

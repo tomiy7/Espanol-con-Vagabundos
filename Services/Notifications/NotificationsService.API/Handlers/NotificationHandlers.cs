@@ -41,15 +41,26 @@ public sealed class NotificationContext
 
 // ---------- pozivnica za par ----------
 
-public sealed class PartnerInvitedHandler(NotificationContext ctx) : IIntegrationEventHandler<PartnerInvited>
+// Pozvani mozda nema nalog, pa se Auth ne pita: mejl je u dogadjaju, a primalac se u
+// evidenciji vodi po Id-u pozivnice.
+public sealed class PartnerInvitedHandler(NotificationContext ctx, ILogger<PartnerInvitedHandler> logger)
+    : IIntegrationEventHandler<PartnerInvited>
 {
     public async Task HandleAsync(PartnerInvited e, CancellationToken ct)
     {
+        // Poruka nastala pre poziva po mejlu; takvi pozivi su zatvoreni i nema kome da se salje.
+        if (string.IsNullOrWhiteSpace(e.InviteeEmail))
+        {
+            logger.LogWarning("Invitation {InvitationId} has no email address, no mail was sent.", e.InvitationId);
+            return;
+        }
+
         var course = await ctx.CourseAsync(e.CourseId, ct);
         var inviter = await ctx.NameAsync(e.InviterUserId, ct);
         var link = $"{ctx.Options.FrontendBaseUrl.TrimEnd('/')}/invitations/{Uri.EscapeDataString(e.Token)}";
-        await ctx.SendAsync(e, e.InviteeUserId, "partner-invited",
-            to => ctx.Templates.PartnerInvited(to.FullName, inviter, course, link, e.ExpiresAt), ct);
+        await ctx.SendAsync(e, e.InvitationId, "partner-invited",
+            _ => ctx.Templates.PartnerInvited(inviter, course, link, e.ExpiresAt), ct,
+            new UserContact(e.InvitationId, e.InviteeEmail, string.Empty));
     }
 }
 

@@ -9,7 +9,22 @@ public class FakeUserDirectory : IUserDirectory
 
     public void Add(Guid userId, string name, string? phone = null) =>
         _users[userId] = new UserContact(userId, $"{name}@test.local", name, phone);
-    public void Clear() => _users.Clear();
+
+    // Svako je profesor osim korisnika koje test ovde navede (vecini testova rola nije bitna).
+    public HashSet<Guid> NotProfessors { get; } = new();
+    public volatile bool Unavailable;
+
+    public void Clear()
+    {
+        _users.Clear();
+        NotProfessors.Clear();
+        Unavailable = false;
+    }
+
+    public Task<bool> IsProfessorAsync(Guid userId, CancellationToken ct) =>
+        Unavailable
+            ? throw new UserDirectoryUnavailableException("Auth is down (test).")
+            : Task.FromResult(!NotProfessors.Contains(userId));
 
     public Task<UserContact?> GetUserContactAsync(Guid userId, CancellationToken ct = default) =>
         Task.FromResult(_users.TryGetValue(userId, out var u) ? u : null);

@@ -26,6 +26,7 @@ using GroupsService.Application.Queries.GetGroupById;
 using GroupsService.Application.Queries.GetGroups;
 using GroupsService.Application.Queries.GetInvitationByToken;
 using GroupsService.Application.Queries.GetMyEnrollments;
+using GroupsService.Application.Queries.GetMyInvitations;
 using GroupsService.Infrastructure.Clients;
 using GroupsService.Infrastructure.Data;
 using GroupsService.Infrastructure.Messaging;
@@ -118,6 +119,7 @@ builder.Services.AddScoped<CheckAccessHandler>();
 builder.Services.AddScoped<GetInvitationByTokenHandler>();
 
 // Poruke (RabbitMQ): odlazni dogadjaji idu kroz outbox (GroupDbContext ih upisuje u istoj
+builder.Services.AddScoped<GetMyInvitationsHandler>();
 // transakciji, OutboxDispatcher ih salje), a dolazni CourseCompleted obradjuje
 // CourseCompletedEventHandler. RabbitMq:Enabled=false iskljucuje slanje i slusanje
 // (outbox i dalje upisuje, pa se nista ne gubi).

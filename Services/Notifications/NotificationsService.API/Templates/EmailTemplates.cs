@@ -15,7 +15,7 @@ public sealed record WeeklySlot(DayOfWeek Day, TimeOnly Time);
 // neutralan tekst.
 public interface IEmailTemplates
 {
-    EmailMessage PartnerInvited(string? inviteeName, string? inviterName, string? course, string link, DateTime expiresAtUtc);
+    EmailMessage PartnerInvited(string? inviterName, string? course, string link, DateTime expiresAtUtc);
     EmailMessage InvitationAccepted(string? name, string? partnerName, string? course);
     EmailMessage InvitationDeclined(string? name, string? partnerName, string? course);
     EmailMessage EnrollmentCreated(string? name, string? course, string enrollmentType, bool alreadyInGroup);

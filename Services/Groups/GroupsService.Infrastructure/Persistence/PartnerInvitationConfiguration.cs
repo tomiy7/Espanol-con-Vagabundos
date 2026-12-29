@@ -15,7 +15,8 @@ public class PartnerInvitationConfiguration : IEntityTypeConfiguration<PartnerIn
         builder.Property(i => i.InviterEnrollmentId).HasColumnName("inviter_enrollment_id").IsRequired();
         builder.Property(i => i.InviterUserId).HasColumnName("inviter_user_id").IsRequired();
         builder.Property(i => i.CourseId).HasColumnName("course_id").IsRequired();
-        builder.Property(i => i.InviteeUserId).HasColumnName("invitee_user_id").IsRequired();
+        builder.Property(i => i.InviteeEmail).HasColumnName("invitee_email").HasMaxLength(PartnerInvitation.MaxEmailLength);
+        builder.Property(i => i.InviteeUserId).HasColumnName("invitee_user_id");
 
         builder.Property(i => i.Status)
             .HasColumnName("status")
@@ -32,7 +33,7 @@ public class PartnerInvitationConfiguration : IEntityTypeConfiguration<PartnerIn
         builder.Property(i => i.CreatedAt).HasColumnName("created_at").IsRequired();
         builder.Property(i => i.RespondedAt).HasColumnName("responded_at");
 
-        builder.HasIndex(i => new { i.InviterEnrollmentId, i.InviteeUserId });
+        builder.HasIndex(i => new { i.InviterEnrollmentId, i.InviteeEmail });
 
         // Isto kao kod upisa (xmin): prihvatanje i odbijanje istog poziva u isto vreme
         // ne mogu oba da prodju.

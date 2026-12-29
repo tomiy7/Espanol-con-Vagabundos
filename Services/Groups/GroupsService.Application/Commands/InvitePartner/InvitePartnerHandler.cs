@@ -23,20 +23,21 @@ public class InvitePartnerHandler
         _options = options.Value;
     }
 
-    public async Task<InvitePartnerResult> Handle(InvitePartnerCommand command)
+    public async Task<InvitePartnerResult> Handle(InvitePartnerCommand command, CancellationToken cancellationToken)
     {
-        if (command.InviterUserId == command.InviteeUserId)
+        // Da li mejl ima nalog ili vec upis na kurs namerno se ne proverava i ne javlja
+        // pozivaocu (otkrivalo bi ko je korisnik); upis pozvanog proverava prihvatanje.
+        var inviteeEmail = PartnerInvitation.NormalizeEmail(command.InviteeEmail);
+        if (inviteeEmail == command.InviterEmail?.Trim().ToLowerInvariant())
             throw new GroupsDomainException("Cannot invite yourself as a partner.");
 
-        // Provera i za pozvanog, ne samo inicijatora - nema smisla slati poziv (i mejl)
-        // osobi koja vec ima neotkazan (ili zavrsen) upis za ovaj kurs, kad ce svakako da
-        // propadne na Accept-u (vidi istu proveru u AcceptInvitationHandler, koja je
-        // tu kao odbrana druge linije za slucaj da se stanje promeni izmedju invite-a
-        // i accept-a).
-        var inviteeExisting = await _enrollmentRepository.GetNonCancelledAsync(
-            command.InviteeUserId, command.CourseId);
-        if (inviteeExisting is not null)
-            throw EnrollmentGuard.Blocked(inviteeExisting, self: false);
+        await using var inviterLock = await _invitationRepository.LockInviterAsync(command.InviterUserId, cancellationToken);
+
+        var sentToday = await _invitationRepository.CountByInviterSinceAsync(
+            command.InviterUserId, DateTime.UtcNow.AddHours(-24), cancellationToken);
+        if (sentToday >= _options.PartnerInvitationMaxPerDay)
+            throw new GroupsDomainException(
+                $"You can send at most {_options.PartnerInvitationMaxPerDay} partner invitations in 24 hours.");
 
         // Inicijatorov Enrollment: ako vec postoji Searching Pair enrollment za ovaj
         // kurs (ovo je retry nakon odbijenog/isteklog poziva), ponovo ga koristimo -
@@ -62,7 +63,7 @@ public class InvitePartnerHandler
         }
 
         var previousAttempts = await _invitationRepository.GetByInviterAndInviteeAsync(
-            inviterEnrollment.Id, command.InviteeUserId);
+            inviterEnrollment.Id, inviteeEmail, cancellationToken);
 
         // Prihvacen poziv se ne racuna: ako je grupa kasnije rasformirana (partner je
         // otkazao), brojac pokusaja krece ispocetka. Odbijeni, istekli i cekajuci se racunaju.
@@ -72,14 +73,15 @@ public class InvitePartnerHandler
                 $"Maximum number of invitation attempts ({_options.PartnerInvitationMaxAttempts}) reached for this partner.");
 
         var invitation = PartnerInvitation.Create(
-            inviterEnrollment.Id, command.InviterUserId, command.CourseId, command.InviteeUserId,
+            inviterEnrollment.Id, command.InviterUserId, command.CourseId, inviteeEmail,
             attemptNumber, _options.PairInvitationExpiryDays);
 
+        cancellationToken.ThrowIfCancellationRequested();
         await _invitationRepository.AddAsync(invitation);
         await _enrollmentRepository.SaveChangesAsync();
         await _invitationRepository.SaveChangesAsync();
-        
-        
+        await inviterLock.CommitAsync(cancellationToken);
+
         return new InvitePartnerResult(inviterEnrollment.Id, invitation.Id);
     }
 }

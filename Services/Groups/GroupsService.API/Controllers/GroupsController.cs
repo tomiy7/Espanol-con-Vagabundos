@@ -70,15 +70,15 @@ public class GroupsController : ApiControllerBase
         return Ok(await _getAvailable.Handle(new GetAvailableGroupsQuery(courseId)));
     }
 
-    // Lista grupa za osoblje; svi filteri su opcioni. professorId vraca grupe u kojima
-    // profesor drzi termin, a type=Individual&status=Ready su zahtevi koji cekaju potvrdu termina.
+    // Lista grupa za osoblje; svi filteri su opcioni. professorId vraca grupe u kojima profesor
+    // drzi termin i individualne zahteve upucene njemu koji cekaju potvrdu termina.
     [HttpGet]
     [Authorize(Roles = Roles.Staff)]
     [ProducesResponseType<List<GroupSummaryDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetGroups(
         [FromQuery] Guid? courseId, [FromQuery] GroupStatus? status,
-        [FromQuery] GroupType? type, [FromQuery] Guid? professorId) =>
-        Ok(await _getGroups.Handle(new GetGroupsQuery(courseId, status, type, professorId)));
+        [FromQuery] GroupType? type, [FromQuery] Guid? professorId, CancellationToken cancellationToken) =>
+        Ok(await _getGroups.Handle(new GetGroupsQuery(courseId, status, type, professorId), cancellationToken));
 
     [HttpGet("{groupId:guid}")]
     [Authorize(Roles = Roles.Staff)]

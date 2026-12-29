@@ -17,7 +17,7 @@ public class SerbianEmailTemplatesTests
         foreach (var (name, partner, course) in new[] { ("Ana", "Marko", "Španski A1"), ((string?)null, (string?)null, (string?)null) })
         {
             var suffix = name is null ? " (no data)" : "";
-            data.Add("invited" + suffix, Templates.PartnerInvited(name, partner, course, "http://front/invitations/abc", at));
+            data.Add("invited" + suffix, Templates.PartnerInvited(partner, course, "http://front/invitations/abc", at));
             data.Add("accepted" + suffix, Templates.InvitationAccepted(name, partner, course));
             data.Add("declined" + suffix, Templates.InvitationDeclined(name, partner, course));
             foreach (var type in new[] { "Individual", "Group", "Pair" })
@@ -56,7 +56,7 @@ public class SerbianEmailTemplatesTests
     [Fact]
     public void Invitation_contains_the_link_the_inviter_and_the_local_expiry_time()
     {
-        var message = Templates.PartnerInvited("Ana", "Marko", "Španski A1", "http://front/invitations/abc",
+        var message = Templates.PartnerInvited("Marko", "Španski A1", "http://front/invitations/abc",
             new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc));
 
         Assert.Contains("Marko", message.Text);

@@ -56,7 +56,7 @@ public class PaymentPlanTests : ApiTestBase
         var inviter = TestUser.Student();
         var invitee = TestUser.Student();
         await AssertStatus(HttpStatusCode.Created, await Post(inviter, "/enrollments/invite-partner",
-            new { courseId = CourseId, inviteeUserId = invitee.Id, paymentPlan = "Installments" }));
+            new { courseId = CourseId, inviteeEmail = invitee.Email, paymentPlan = "Installments" }));
         var token = Factory.WithDb(db => db.PartnerInvitations.Single().Token);
         await AssertStatus(HttpStatusCode.OK, await Post(invitee, $"/invitations/{token}/accept",
             new { paymentPlan = "Installments" }));
@@ -70,7 +70,7 @@ public class PaymentPlanTests : ApiTestBase
     {
         var inviter = TestUser.Student();
         var invitee = TestUser.Student();
-        await Post(inviter, "/enrollments/invite-partner", new { courseId = CourseId, inviteeUserId = invitee.Id });
+        await Post(inviter, "/enrollments/invite-partner", new { courseId = CourseId, inviteeEmail = invitee.Email });
         var token = Factory.WithDb(db => db.PartnerInvitations.Single().Token);
 
         var response = await ClientFor(invitee).PostAsync($"/invitations/{token}/accept", null);

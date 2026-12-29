@@ -120,7 +120,7 @@ public class CourseCompletionTests : ApiTestBase
         var individual = await Post(students[0], "/enrollments/individual", new { courseId = CourseId, professorId = professor.Id });
         await AssertStatus(HttpStatusCode.BadRequest, individual);
 
-        var invite = await Post(students[0], "/enrollments/invite-partner", new { courseId = CourseId, inviteeUserId = Guid.NewGuid() });
+        var invite = await Post(students[0], "/enrollments/invite-partner", new { courseId = CourseId, inviteeEmail = TestUser.Student().Email });
         await AssertStatus(HttpStatusCode.BadRequest, invite);
 
         // otkazan upis se moze ponoviti kao NOV upis, bez napretka

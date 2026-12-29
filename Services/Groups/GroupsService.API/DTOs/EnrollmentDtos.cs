@@ -57,7 +57,9 @@ public class CreateGroupRequest
 public class InvitePartnerRequest
 {
     public Guid CourseId { get; set; }
-    public Guid InviteeUserId { get; set; }
+
+    // Partner ne mora da ima nalog; poziv stize na ovaj mejl.
+    public string? InviteeEmail { get; set; }
 
     // Izbor placanja inicijatora; pozvani bira svoj pri prihvatanju.
     public PaymentPlan? PaymentPlan { get; set; }

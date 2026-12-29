@@ -7,6 +7,9 @@ public class EnrollmentOptions
     public int GroupFormationWindowDays { get; set; } = 7;
     public int PairInvitationExpiryDays { get; set; } = 5;
     public int PartnerInvitationMaxAttempts { get; set; } = 2;
+
+    // Najvise poziva koje jedan korisnik posalje u 24 sata (pozivi stizu i ljudima bez naloga).
+    public int PartnerInvitationMaxPerDay { get; set; } = 10;
     
     // Koliko se lekcija otvara nedeljno (od starta grupe, bez zamrznutog vremena).
     public int LessonsPerWeek { get; set; } = 3;

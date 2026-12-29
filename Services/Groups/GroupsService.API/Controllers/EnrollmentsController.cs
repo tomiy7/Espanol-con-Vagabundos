@@ -63,10 +63,13 @@ public class EnrollmentsController : ApiControllerBase
     [ErrorCode(ErrorCodes.InvalidEnrollment)]
     [ProducesResponseType<EnrollmentCreatedResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> CreateIndividual(CreateIndividualEnrollmentRequest request)
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> CreateIndividual(
+        CreateIndividualEnrollmentRequest request, CancellationToken cancellationToken)
     {
         var result = await _createIndividual.Handle(
-            new CreateIndividualEnrollmentCommand(CurrentUserId, request.CourseId, request.ProfessorId, request.PaymentPlan));
+            new CreateIndividualEnrollmentCommand(CurrentUserId, request.CourseId, request.ProfessorId, request.PaymentPlan),
+            cancellationToken);
         return CreatedEnrollment(new EnrollmentCreatedResponse(result.EnrollmentId, result.GroupId));
     }
 
@@ -89,10 +92,11 @@ public class EnrollmentsController : ApiControllerBase
     [ErrorCode(ErrorCodes.InvalidInvitation)]
     [ProducesResponseType<InvitationCreatedResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> InvitePartner(InvitePartnerRequest request)
+    public async Task<IActionResult> InvitePartner(InvitePartnerRequest request, CancellationToken cancellationToken)
     {
         var result = await _invitePartner.Handle(
-            new InvitePartnerCommand(CurrentUserId, request.InviteeUserId, request.CourseId, request.PaymentPlan));
+            new InvitePartnerCommand(
+                CurrentUserId, CurrentUserEmail, request.InviteeEmail, request.CourseId, request.PaymentPlan), cancellationToken);
         return CreatedAtAction(nameof(GetById), new { enrollmentId = result.EnrollmentId },
             new InvitationCreatedResponse(result.EnrollmentId, result.InvitationId));
     }

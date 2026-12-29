@@ -28,10 +28,10 @@ public class DeclineInvitationHandler
 
         // Na poziv odgovara samo pozvani korisnik. Za bilo koga drugog poziv "ne postoji"
         // (isti odgovor kao za nepostojeci token, da se ne otkriva da je token ispravan).
-        if (invitation.InviteeUserId != command.UserId)
+        if (!invitation.IsFor(command.UserEmail))
             throw EntityNotFoundException.Invitation();
 
-        invitation.Decline();
+        invitation.Decline(command.UserId);
         await _invitationRepository.SaveChangesAsync();
 
     }

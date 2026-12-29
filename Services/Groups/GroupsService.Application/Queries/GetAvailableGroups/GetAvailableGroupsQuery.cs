@@ -6,6 +6,7 @@ public record GetAvailableGroupsQuery(Guid CourseId);
 
 public record SlotDto(int SlotIndex, DayOfWeek? DayOfWeek, TimeOnly? Time, Guid? ProfessorId);
 
+// RequestedProfessorId: koga je ucenik izabrao pri individualnom upisu (inace null).
 public record GroupSummaryDto(
     Guid Id,
     Guid CourseId,
@@ -15,4 +16,5 @@ public record GroupSummaryDto(
     int MinSize,
     int MaxSize,
     DateTime? FormationWindowEndsAt,
-    List<SlotDto> Slots);
+    List<SlotDto> Slots,
+    Guid? RequestedProfessorId = null);

@@ -27,7 +27,7 @@ public class NotificationEventsTests : ApiTestBase
         var inviter = TestUser.Student();
         var invitee = TestUser.Student();
         await AssertStatus(HttpStatusCode.Created,
-            await Post(inviter, "/enrollments/invite-partner", new { courseId = CourseId, inviteeUserId = invitee.Id }));
+            await Post(inviter, "/enrollments/invite-partner", new { courseId = CourseId, inviteeEmail = invitee.Email }));
         return (inviter, invitee);
     }
 
@@ -42,7 +42,8 @@ public class NotificationEventsTests : ApiTestBase
         var data = Single("PartnerInvited");
         Assert.Equal(invitation.Id, data.GetProperty("invitationId").GetGuid());
         Assert.Equal(inviter.Id, data.GetProperty("inviterUserId").GetGuid());
-        Assert.Equal(invitee.Id, data.GetProperty("inviteeUserId").GetGuid());
+        Assert.Equal(invitee.Email, data.GetProperty("inviteeEmail").GetString());
+        Assert.False(data.TryGetProperty("inviteeUserId", out _));
         Assert.Equal(CourseId, data.GetProperty("courseId").GetGuid());
         Assert.Equal(invitation.Token, data.GetProperty("token").GetString());
         Assert.Equal(invitation.ExpiresAt, data.GetProperty("expiresAt").GetDateTime(), TimeSpan.FromMilliseconds(1));

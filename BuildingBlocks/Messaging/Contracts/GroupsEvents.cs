@@ -60,9 +60,10 @@ public sealed record EnrollmentUnfrozen(Guid EnrollmentId, Guid UserId, Guid Cou
 public sealed record EnrollmentReturnedToSearching(Guid EnrollmentId, Guid UserId, Guid CourseId) : IntegrationEvent;
 
 // Poziv za ucenje u paru. Token je jednokratan kljuc iz linka u mejlu - poruka zato
-// ide samo kroz interni broker i ne loguje se.
+// ide samo kroz interni broker i ne loguje se. Pozvani mozda nema nalog, pa se zna samo
+// mejl; poruke nastale pre ove izmene ga nemaju (InviteeEmail je tada null).
 public sealed record PartnerInvited(
-    Guid InvitationId, Guid InviterUserId, Guid InviteeUserId, Guid CourseId, string Token, DateTime ExpiresAt)
+    Guid InvitationId, Guid InviterUserId, string? InviteeEmail, Guid CourseId, string Token, DateTime ExpiresAt)
     : IntegrationEvent;
 
 public sealed record InvitationAccepted(

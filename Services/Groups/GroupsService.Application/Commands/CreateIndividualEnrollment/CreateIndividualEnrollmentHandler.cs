@@ -9,16 +9,20 @@ public class CreateIndividualEnrollmentHandler
 {
     private readonly IEnrollmentRepository _enrollmentRepository;
     private readonly IGroupRepository _groupRepository;
+    private readonly IUserDirectory _userDirectory;
 
     public CreateIndividualEnrollmentHandler(
         IEnrollmentRepository enrollmentRepository,
-        IGroupRepository groupRepository)
+        IGroupRepository groupRepository,
+        IUserDirectory userDirectory)
     {
         _enrollmentRepository = enrollmentRepository;
         _groupRepository = groupRepository;
+        _userDirectory = userDirectory;
     }
 
-    public async Task<CreateIndividualEnrollmentResult> Handle(CreateIndividualEnrollmentCommand command)
+    public async Task<CreateIndividualEnrollmentResult> Handle(
+        CreateIndividualEnrollmentCommand command, CancellationToken cancellationToken)
     {
         // Sprecava duplo upisivanje na isti kurs (bilo kojim tipom) - npr. duplo-klik
         // na "upisi se", ili pokusaj Individual upisa dok vec postoji Group/Pair upis
@@ -29,10 +33,14 @@ public class CreateIndividualEnrollmentHandler
         if (existing is not null)
             throw EnrollmentGuard.Blocked(existing);
 
-        // NAPOMENA: ne proveravamo da ProfessorId ima stvarno Professor rolu u Auth-u,
-        // niti da CourseId postoji u Courses. API sloj je iza JWT-a; ovo ostaje tech debt.
+        // NAPOMENA: ne proveravamo da CourseId postoji u Courses; ovo ostaje tech debt.
         var enrollment = Enrollment.CreateIndividual(
             command.UserId, command.CourseId, command.ProfessorId, command.PaymentPlan ?? PaymentPlan.Full);
+
+        // Posle jeftinih provera, a pre bilo kakvog upisa. Ako Auth ne odgovara, izuzetak ide
+        // do API-ja (503) i upis se ne pravi.
+        if (!await _userDirectory.IsProfessorAsync(command.ProfessorId, cancellationToken))
+            throw new GroupsDomainException("The selected professor does not exist.");
         
         // Individual dobija SVOJU privatnu Group (nema deljenja sa drugima, za razliku
         // od CreateGroupEnrollmentHandler koji prvo trazi otvorenu grupu) - MinSize=
@@ -45,6 +53,7 @@ public class CreateIndividualEnrollmentHandler
         enrollment.AssignToGroup(group.Id);
         enrollment.MarkReady();
         
+        cancellationToken.ThrowIfCancellationRequested();
         await _enrollmentRepository.AddAsync(enrollment);
         await _groupRepository.AddAsync(group);
 

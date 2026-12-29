@@ -15,6 +15,7 @@ public static class ErrorCodes
 
     // upisi
     public const string InvalidEnrollment = "INVALID_ENROLLMENT";
+    public const string UserCheckUnavailable = "USER_CHECK_UNAVAILABLE";
     public const string InvalidInvitation = "INVALID_INVITATION";
     public const string InvalidCourseId = "INVALID_COURSE_ID";
     public const string CannotCancel = "CANNOT_CANCEL";
