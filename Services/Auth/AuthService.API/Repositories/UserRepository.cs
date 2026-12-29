@@ -22,6 +22,9 @@ public class UserRepository : IUserRepository
 
     public async Task<User?> GetUserByIdAsync(Guid id) =>
         await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == id);
+
+    public async Task<string?> GetPasswordHashAsync(Guid id) =>
+        await _dbContext.Users.Where(u => u.Id == id).Select(u => u.PasswordHash).FirstOrDefaultAsync();
     
 
     public async Task<User?> GetByUsenameAsync(string username) =>

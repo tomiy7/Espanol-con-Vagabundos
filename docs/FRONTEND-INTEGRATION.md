@@ -236,6 +236,12 @@ profesorom u terminima, admin može da upiše bilo kog profesora.
 - Front: na `401` iz bilo kog servisa jednom pozvati `/auth/refresh` i ponoviti zahtev. Paralelni zahtevi
   moraju da čekaju **isti** refresh (jedan poziv odjednom), inače drugi poziv dobije `401` za već iskorišćen token.
   Bez ovoga korisnik biva odjavljen na svakih 30 min.
+- **Ne čuvati i ne slati stari refresh token:** već iskorišćen refresh token poslat ponovo (posle 10 s) Auth tretira
+  kao krađu i **odjavljuje korisnika sa svih uređaja**. Posle svakog `/refresh` odmah zameniti oba tokena.
+  Važi i za više tabova: pre osvežavanja pročitati poslednji token iz zajedničkog skladišta, pod bravom (npr. Web Locks).
+- Ako `/refresh` vrati `500`, stari token i dalje važi i može se ponoviti. Ako odgovor ne stigne (prekid mreže), ne zna
+  se da li je token iskorišćen: ne slati ga ponovo kasnije, nego tražiti novu prijavu.
+- `POST /auth/logout` briše samo refresh token prijavljenog korisnika (tuđi se ne dira, odgovor je isti `200`).
 - Promena uloge i nova lozinka stižu u token pri sledećem osvežavanju (refresh čita korisnika iz baze).
 
 ## 8a. Nalog: potvrda mejla i nova lozinka ✅
