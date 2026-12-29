@@ -14,7 +14,8 @@ namespace Messaging.RabbitMq;
 //  - izuzetak -> ponovni pokusaj sa sve duzom pauzom (RabbitMqOptions.RetryDelays, ukupno
 //    do ~12,5 min; svaki put nov scope, pa i svez DbContext). Kratke pauze resavaju
 //    izgubljene trke (ConcurrencyConflictException), duge - restart baze ili pad drugog servisa;
-//  - posle MaxDeliveryAttempts, ili za poruku koja ne moze da se procita -> nack bez
+//  - posle MaxDeliveryAttempts, za PermanentMessageException (odmah, bez ponavljanja) ili
+//    za poruku koja ne moze da se procita -> nack bez
 //    vracanja u red, pa RabbitMQ poruku prebacuje u dead-letter red "{QueueName}.dead"
 //    (DeadLetterHealthCheck tada prijavljuje Degraded; vidi scripts/replay-dead-letters.ps1);
 //  - gasenje servisa usred cekanja -> poruka se vraca u red.
@@ -123,6 +124,13 @@ public sealed class RabbitMqConsumerService : BackgroundService
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 await RequeueOnShutdownAsync(channel, delivery);
+                return;
+            }
+            catch (PermanentMessageException e)
+            {
+                _logger.LogError(e, "Handling {EventType} {EventId} failed permanently, moving it to the dead-letter queue.",
+                    envelope.EventType, envelope.EventId);
+                await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: false, stoppingToken);
                 return;
             }
             catch (Exception e) when (attempt < maxAttempts)

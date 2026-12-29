@@ -23,8 +23,8 @@ public class RabbitMqOptions
     // Koliko puta se poruka pokusava obraditi (ukupno poziva handler-a) pre dead-letter reda.
     // Pauze izmedju pokusaja su u RetryDelays: sa podrazumevanih 8 pokusaja poruka ceka
     // ukupno ~12,5 min (prezivi restart baze ili kratak pad Auth-a / SMTP-a). Vece od
-    // RetryDelays.Length + 1 se svodi na to, da ukupno cekanje ostane ispod RabbitMQ
-    // consumer_timeout-a (30 min), posle kog broker zatvara kanal.
+    // RetryDelays.Length + 1 se svodi na to, da cekanje jedne poruke ostane ispod RabbitMQ
+    // consumer_timeout-a (30 min), posle kog broker zatvara kanal. Vidi i PrefetchCount.
     public int MaxDeliveryAttempts { get; set; } = 8;
 
     // Pauza posle n-tog neuspeha. Prve su kratke (izgubljena trka, ConcurrencyConflict),
@@ -44,5 +44,7 @@ public class RabbitMqOptions
 
     public int EffectiveMaxDeliveryAttempts => Math.Clamp(MaxDeliveryAttempts, 1, RetryDelays.Length + 1);
 
-    public ushort PrefetchCount { get; set; } = 10;
+    // Jedna po jedna: consumer_timeout tece od isporuke, pa bi i unapred preuzete poruke
+    // trosile svojih 30 min dok cekaju iza one koja se ponavlja. Obrada je ionako redna.
+    public ushort PrefetchCount { get; set; } = 1;
 }

@@ -1,6 +1,7 @@
 <#
 Pregled i ponovno slanje poruka iz dead-letter reda ("{red}.dead") nazad u red servisa.
-Poruka zavrsi u .dead kad je servis ne obradi ni posle svih pokusaja (~12,5 min) ili kad
+Poruka zavrsi u .dead kad je servis ne obradi ni posle svih pokusaja (~12,5 min), kad
+ponavljanje ne pomaze (npr. SMTP trajno odbije posiljaoca) ili kad
 ne moze da je procita. /health servisa tada prijavljuje Degraded ("rabbitmq-dead-letters").
 
 Preduslovi:
