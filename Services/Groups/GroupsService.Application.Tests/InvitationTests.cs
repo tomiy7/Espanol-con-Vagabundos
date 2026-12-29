@@ -24,7 +24,7 @@ public class InvitationTests : HandlerTestBase
         var inviter = Guid.NewGuid();
         var invitee = Guid.NewGuid();
         await Invite().Handle(new InvitePartnerCommand(inviter, invitee, CourseId));
-        var accepted = await Accept().Handle(new AcceptInvitationCommand(Invitations.Items.Single().Token));
+        var accepted = await Accept().Handle(new AcceptInvitationCommand(Invitations.Items.Single().Token, invitee));
         var inviteeEnrollment = Enrollments.Items.Single(e => e.Id == accepted.InviteeEnrollmentId);
         await Cancel().Handle(new CancelEnrollmentCommand(inviteeEnrollment.Id, invitee));
 
@@ -43,13 +43,29 @@ public class InvitationTests : HandlerTestBase
         var inviter = Guid.NewGuid();
         await Invite().Handle(new InvitePartnerCommand(inviter, Guid.NewGuid(), CourseId));
         await Invite().Handle(new InvitePartnerCommand(inviter, Guid.NewGuid(), CourseId));
-        var tokens = Invitations.Items.Select(i => i.Token).ToList();
+        var invitations = Invitations.Items.ToList();
 
-        await Accept().Handle(new AcceptInvitationCommand(tokens[0]));
+        await Accept().Handle(new AcceptInvitationCommand(invitations[0].Token, invitations[0].InviteeUserId));
         var ex = await Assert.ThrowsAsync<GroupsDomainException>(() =>
-            Accept().Handle(new AcceptInvitationCommand(tokens[1])));
+            Accept().Handle(new AcceptInvitationCommand(invitations[1].Token, invitations[1].InviteeUserId)));
 
         Assert.Contains("no longer looking for a partner", ex.Message);
         Assert.Single(Groups.Items);
+    }
+
+    [Fact]
+    public async Task Only_the_invitee_can_accept_even_with_a_valid_token()
+    {
+        var inviter = Guid.NewGuid();
+        await Invite().Handle(new InvitePartnerCommand(inviter, Guid.NewGuid(), CourseId));
+        var token = Invitations.Items.Single().Token;
+
+        // ni treca osoba ni sam inicijator ne mogu da prihvate umesto pozvanog
+        foreach (var someoneElse in new[] { Guid.NewGuid(), inviter })
+            await Assert.ThrowsAsync<EntityNotFoundException>(() =>
+                Accept().Handle(new AcceptInvitationCommand(token, someoneElse)));
+
+        Assert.Empty(Groups.Items);
+        Assert.Single(Enrollments.Items);
     }
 }

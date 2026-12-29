@@ -1,4 +1,6 @@
-﻿using System.ComponentModel.DataAnnotations.Schema;
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace AuthService.API.Entities;
 
@@ -11,6 +13,7 @@ public class RefreshToken
     [Column("user_id")]
     public Guid UserId { get; set; }
     
+    // SHA-256 heš tokena (hex). Sam token dobija samo klijent, pa curenje baze ne daje sesije.
     [Column("token")]
     public string Token { get; set; } = string.Empty;
     
@@ -27,4 +30,7 @@ public class RefreshToken
     public User User { get; set; } = null!;
     
     public bool IsActive => RevokedAt == null && (ExpiresAt > DateTime.UtcNow);
+
+    public static string HashOf(string rawToken) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken.Trim()))).ToLowerInvariant();
 }

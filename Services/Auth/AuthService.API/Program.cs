@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using AuthService.API.Data;
 using AuthService.API.Outbox;
 using AuthService.API.Repositories;
@@ -74,6 +74,10 @@ if (rabbitMq.GetValue(nameof(RabbitMqOptions.Enabled), true))
     builder.Services.AddHostedService<OutboxDispatcher>();
 }
 
+// Greske: { error, message } umesto 500 sa detaljima (vidi AuthExceptionHandler).
+builder.Services.AddExceptionHandler<AuthExceptionHandler>();
+builder.Services.AddProblemDetails();
+
 // Controllers + OpenAPI
 builder.Services.AddOpenApi();
 builder.Services.AddControllers();
@@ -115,6 +119,7 @@ if (app.Environment.IsDevelopment())
 }
 
 // Middleware
+app.UseExceptionHandler();
 app.UseCors("Frontend");
 
 app.UseAuthentication();

@@ -6,6 +6,8 @@ public interface IUserRepository
 {
     Task<User?> GetUserByEmailAsync(string email);
     Task<User?> GetUserByIdAsync(Guid id);
+    /// <summary>Heš lozinke pravo iz baze (ne iz vec ucitanog korisnika).</summary>
+    Task<string?> GetPasswordHashAsync(Guid id);
     Task<User?> GetByUsenameAsync(string username);
     Task<User?> GetByIdentifierAsync(string identifier);
     Task<List<User>>  GetAllUsersAsync();

@@ -14,7 +14,9 @@ namespace NotificationsService.API.Sending;
 //     nedostupan Auth -> izuzetak (poruka se ponavlja), nepostojeci korisnik ili bez
 //     mejla -> zapis "Skipped", bez mejla;
 //  3. zapis "Pending", slanje, zapis "Sent". Neuspelo slanje ostaje Pending sa greskom i
-//     izuzetak ide dalje (ponavljanje, pa dead-letter).
+//     izuzetak ide dalje (ponavljanje, pa dead-letter);
+//  4. trajno odbijena adresa -> zapis "Failed", bez izuzetka: ne ponavlja se, ne zadrzava
+//     red, a ostali clanovi grupe iz istog dogadjaja dobijaju svoj mejl.
 // Ako proces padne izmedju slanja i upisa "Sent", ponovljena poruka salje mejl jos jednom -
 // redak slucaj, prihvacen (bolje dupli nego izgubljen mejl).
 public sealed class Notifier
@@ -41,7 +43,7 @@ public sealed class Notifier
             n.EventId == integrationEvent.EventId && n.RecipientUserId == recipientUserId && n.Template == template,
             cancellationToken);
 
-        if (record is { Status: NotificationStatus.Sent or NotificationStatus.Skipped })
+        if (record is { Status: NotificationStatus.Sent or NotificationStatus.Skipped or NotificationStatus.Failed })
         {
             _logger.LogInformation("Notification {Template} for event {EventId} was already handled, skipping.",
                 template, integrationEvent.EventId);
@@ -92,9 +94,18 @@ public sealed class Notifier
         {
             await _sender.SendAsync(contact.Email, contact.FullName, compose(contact), cancellationToken);
         }
+        catch (EmailRecipientRejectedException e)
+        {
+            record.Status = NotificationStatus.Failed;
+            record.Error = Truncate(e.Message);
+            await _db.SaveChangesAsync(CancellationToken.None);
+            _logger.LogError("Email address of user {UserId} was rejected, {Template} for event {EventId} was not sent.",
+                recipientUserId, template, integrationEvent.EventId);
+            return;
+        }
         catch (Exception e)
         {
-            record.Error = e.Message.Length > 2000 ? e.Message[..2000] : e.Message;
+            record.Error = Truncate(e.Message);
             await _db.SaveChangesAsync(CancellationToken.None);
             throw;
         }
@@ -106,4 +117,6 @@ public sealed class Notifier
         _logger.LogInformation("Sent {Template} to user {UserId} for event {EventId}.",
             template, recipientUserId, integrationEvent.EventId);
     }
+
+    private static string Truncate(string error) => error.Length > 2000 ? error[..2000] : error;
 }

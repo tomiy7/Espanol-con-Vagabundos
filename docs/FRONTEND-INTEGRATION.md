@@ -1,201 +1,443 @@
-# Frontend ↔ backend: kako stvarno radi upis, plaćanje i pristup
+# Vodič za frontend: API, lokalni rad, testiranje i šta se sprema
 
-> Za front. Zamenjuje delove `docs/API-CONTRACT.md` (grana `feature/frontend`) koji pretpostavljaju
-> „kupi kurs → uplata → upis u Courses“. Poslovna odluka: **prvo raspoređivanje u grupu, pa uplata.**
-> Kad se nešto promeni na backendu, menja se ovaj fajl.
+> **Stanje na dan 2026-12-29.** Backend: `fix/security-hardening` (`5576a7b`). Front: `feature/frontend` (`7225a72`).
+> Ovaj fajl zamenjuje `docs/API-CONTRACT.md` sa grane fronta. Kad se backend promeni, menja se ovaj fajl.
+>
+> Oznake: ✅ radi · 🔜 planirano, **još ne postoji** · ❓ čeka odluku
 
----
+**Glavno pravilo:** kurs se ne kupuje dugmetom. Učenik se upiše → grupa se popuni i dobije datum → uplatnica stiže sama →
+osoblje potvrdi uplatu. Lekcije otvara **start grupe**, ne uplata.
 
-## 1. Šta se menja u odnosu na `API-CONTRACT.md`
-
-| U `API-CONTRACT.md` | Kako jeste |
-|---|---|
-| „Kupi kurs“ → `POST /payments` sa `courseId` | Kurs se **ne kupuje** dugmetom. Učenik se prijavljuje (Google forma ili upis preko Groups-a), profesor ga raspoređuje, a **uplatnica stiže sama** kad grupa dobije datum prvog časa. `POST /payments` ostaje samo za **e-knjigu**. |
-| Jedna cena kursa (`price`) | Tri cene po osobi: individualno, par, grupa (+ e-knjiga). 🔜2 |
-| Enrollment tabela u Courses, `GET /courses/my`, `GET /courses/{id}/access` | Upise vodi **Groups**: `GET /enrollments/mine`, `GET /enrollments/access?courseId=`. Courses **ne pravi** svoje upise. |
-| Admin potvrdi uplatu → nastaje upis | Upis postoji pre uplate. Potvrda uplate samo menja status uplate. Neplaćeni se **ne izbacuju** automatski. |
-| Lekcija: `403 NOT_ENROLLED` ako nije kupio | Lekcija se otvara po rasporedu grupe (3 lekcije nedeljno od starta). 🔜2 |
-| Greške `{ "error", "message" }` sa porukom na srpskom | **ProblemDetails sa `code`** (vidi §7). Front mapira `code` na svoju srpsku poruku. |
-| Payments na portu 5004 | 5004 je zauzeo Notifications. Payments dobija **5005**. 🔜3 |
-| Admin potvrđuje uplate, admin unosi akcije | **Profesor i admin** (osoblje) imaju ista prava za uplate i akcije. 🔜3 |
+1. [Uradi prvo](#1-uradi-prvo) · 2. [Lokalno okruženje](#2-lokalno-okruženje) · 3. [Prijava i tokeni](#3-prijava-i-tokeni) ·
+4. [Tokovi](#4-tokovi) · 5. [API po servisu](#5-api-po-servisu) · 6. [Greške](#6-greške) · 7. [Testiranje](#7-testiranje-sa-fronta) ·
+8. [Šta se sprema](#8-šta-se-sprema-na-backendu)
 
 ---
 
-## 2. Tok za kurs (korak po korak)
+## 1. Uradi prvo
 
-1. **Prijava za kurs.** Jedno od:
-   - osoblje dodaje učenika u grupu: `POST /groups/{groupId}/members` `{ "userId": "..." }` ✅
-   - učenik sam ulazi u otvorenu grupu: `GET /groups/available?courseId=` pa `POST /enrollments/group` `{ "groupId": "..." }` ✅
-   - individualni časovi: `POST /enrollments/individual` `{ "courseId", "professorId" }` ✅
-   - par: `POST /enrollments/invite-partner` `{ "courseId", "inviteeUserId" }`; pozvani dobija mejl sa linkom
-     `/invitations/{token}` → `GET /invitations/{token}`, `POST /invitations/{token}/accept|decline` ✅
+### Spajanje grana ⚠️
 
-   **Način plaćanja** se bira pri upisu ✅: svaki od ovih zahteva (i `accept`) prima opciono
-   `"paymentPlan": "Full" | "Installments"` (odjednom / na rate; bez vrednosti = `Full`). Profesor koji dodaje
-   učenika po Google formi upisuje odgovor iz forme.
-   - **Promena pre potvrde grupe:** `PUT /enrollments/{enrollmentId}/payment-plan` `{ "paymentPlan": "Installments" }`
-     (svoj upis ili osoblje) → `204`. Posle potvrde grupe: `400` `CANNOT_CHANGE_PAYMENT_PLAN` — tada se menja
-     u Payments-u (dok ništa nije plaćeno) 🔜3.
-2. **Profesor postavlja datum prvog časa:** `PUT /groups/{groupId}/planned-start` `{ "plannedStartAt": "2026-12-08T17:00:00Z" }` ✅
-   (preporuka: slati sa zonom ili u UTC). `GET /groups/{id}` vraća `plannedStartAt` i `confirmedAt`.
-3. **Grupa je potvrđena** (ima dovoljno članova i datum) → Payments izdaje uplatnicu svakom članu,
-   učenik dobija mejl sa linkom. 🔜3 Grupa koja se pokrene bez planiranog datuma potvrđuje se pri startu
-   (datum starta = prvi čas), pa i njeni članovi dobijaju uplatnice ✅.
-4. **Učenik plaća** (uplatnica / IPS QR). Vidi svoje uplate: `GET /payments/my`, PDF: `GET /payments/{id}/slip`. 🔜3
-5. **Osoblje potvrđuje uplatu:** `POST /payments/{id}/confirm`. 🔜3 (sada postoji, samo za admina)
-6. **Profesor pokreće grupu:** `POST /groups/{groupId}/start` ✅ → lekcije se otvaraju 3 nedeljno.
+Grana fronta ima izmene u Courses servisu kojih na backend grani **još nema**. Probno spajanje (2026-12-29, u privremenoj kopiji)
+prošlo je sve API scenarije iz [§7](#7-testiranje-sa-fronta), pa izmene treba preuzeti pravim spajanjem, ne pisati ponovo.
 
-Učenik koji kasnije uđe u već potvrđenu grupu dobija svoju uplatnicu. Ako profesor pomeri datum potvrđene
-grupe, učenici dobijaju mejl, a rokovi neplaćenih rata se pomeraju. 🔜3
+Šta donosi grana fronta:
 
-## 3. Tok za e-knjigu
+- **`sectionIds`** u `lessons[]`. Bez njega stranica kursa puca (`[...sectionIds]` u `useLessonProgress.ts`).
+- **`price`, `ebook_price` i `points` kao `float`.** Radi i kad je kolona `real` i kad je `numeric`. Sadašnja backend grana na `real`
+  vraća `500` za `/courses`, `/pricing` i lekcije.
+- **Pregled iz Directus-a:** uz zaglavlje `X-Preview-Secret` vidi se i neobjavljen kurs. Prazan `PREVIEW_SECRET` = isključeno.
+  Osoblje vidi i neobjavljene lekcije.
 
-`POST /payments` `{ "courseId", "productType": "Ebook", "payerName" }` — **bez `amount`/`currency`**, cenu čita server. 🔜3
-Kurs uključuje e-knjigu, pa ko ima kurs ne kupuje je posebno.
+Konflikti i kako ih rešiti:
 
----
+- [ ] `.gitignore`: zadržati obe strane.
+- [ ] `docker-compose.yml`: zadržati blok `frontend` i **samo jedan** `payments.api` (grana fronta ga je pomerila naviše), a
+  `PUBLIC_PAYMENTS_URL` prebaciti na port 5005.
+- [ ] `docs/FRONTEND-INTEGRATION.md`: zadržati ovu verziju. Dve rečenice o `sectionIds` sa grane fronta već su u [§5](#5-api-po-servisu).
 
-## 4. Pristup kursu i „Moji kursevi“
+### Ispraviti na frontu
 
-### ✅ `GET /enrollments/mine` [prijavljen]
-Zamenjuje `GET /courses/my`.
-```json
-[
-  {
-    "id": "enrollment-guid",
-    "courseId": "guid",
-    "courseName": "Španski A1",
-    "type": "Group",
-    "status": "Active",
-    "paymentPlan": "Full",
-    "groupId": "guid",
-    "createdAt": "2026-11-20T10:00:00Z",
-    "activatedAt": "2026-12-08T17:00:00Z",
-    "cancelledAt": null,
-    "completedAt": null
-  }
-]
-```
-`type`: `Individual` · `Pair` · `Group`
-`status`: `Searching` (čeka grupu) · `Ready` (grupa popunjena, čeka start) · `Active` · `Frozen` · `Completed` · `Cancelled`
-`courseName` je `null` ako Courses ne odgovara — prikazati svoj tekst.
+- [ ] **Osvežavanje tokena.** Nema poziva `/auth/refresh`. `http.ts` na `401` briše tokene, a `useAuth.ts` ih briše čim access
+  token istekne, pa je korisnik odjavljen na **30 min**. Gotov primer: [§3](#3-prijava-i-tokeni).
+- [ ] **Odjava** samo briše tokene u pregledaču. Pre toga pozvati `POST /auth/logout`, inače refresh token važi još do 60 dana.
+- [ ] **Port za Payments:** `http://localhost:5005` u `frontend/.env.example`, `.env.local` i `PUBLIC_PAYMENTS_URL` u compose-u
+  (5004 je Notifications).
+- [ ] **Kontakt polaznika** (`app/professor/groups/[groupId]`): `getUserById` profesoru sada vraća `403`, pa se telefon i mejl
+  ne vide. Čitati `email` i `phone` iz `members[]` u `GET /groups/{id}` i dodati ih u tip `GroupMember`.
+- [ ] **`payments.ts`:** `confirm` i `cancel` vraćaju `204` bez tela (ne `{ message }`); potvrđuje i profesor. Iz `createPayment`
+  izbaciti `amount` i `currency`.
+- [ ] **`BuyCourseButton`** se nigde ne koristi i šalje `productType: "Course"` → uvek `400`. Obrisati ili prepraviti za e-knjigu ([§4](#e-knjiga)).
+- [ ] **Tekst na `/admin/payments`** „polaznik dobija pristup kursu“ posle potvrde uplate nije tačan: pristup daje start grupe.
+- [ ] **Stranica `/invitations/{token}`** ne postoji, a mejl za par vodi na nju ([§4](#par)).
+- [ ] **Greške:** prikazivati svoj tekst po `code`. `message` i `detail` su na engleskom i mogu da se promene ([§6](#6-greške)).
 
-### ✅ `GET /enrollments/access?courseId={id}` [prijavljen]
-Zamenjuje `GET /courses/{id}/access` („Kupi kurs“ / „Nastavi učenje“).
-```json
-{ "hasAccess": true, "enrollmentId": "guid", "unlockedLessons": 6, "accessUntil": null }
-```
-`hasAccess` je `true` samo za aktivan upis (grupa je počela). Za upis koji čeka grupu: `GET /enrollments/mine`.
-Posle završetka kursa materijal ostaje dostupan još 30 dana (podešavanje `Enrollment:CompletedAccessDays`):
-tada je `accessUntil` datum isteka — za poruku „Sadržaj kursa možete da vidite do ...“. Za aktivan upis je `null`.
-Zamrznut upis: nema pristup (za dogovor).
+### Backend je spreman, ekrani nedostaju
+
+- [ ] „Moje uplate“: `GET /payments/plans/mine`, PDF uplatnice, promena odjednom/rate.
+- [ ] Osoblje: planovi sa filterima, zakasnele uplate, `needsReview` i beleženje odluke.
+- [ ] Kupovina e-knjige. Dodela termina za par i individualno. Pregled audit loga.
 
 ---
 
-## 5. Courses 🔜2
+## 2. Lokalno okruženje
 
-> **Pre puštanja nove verzije Courses-a:** u Directus-u, kolekcija `courses`, dodati tri polja tipa
-> **Decimal**, **nisu obavezna**, tačno ovih naziva: `price_individual`, `price_pair`, `price_group`.
-> Bez njih katalog i lekcije vraćaju 500. Provera: `curl localhost:5002/courses` → 200.
-> Front sada čita kurseve **direktno iz Directus-a** (`/items/courses/{id}`) — tada javna uloga mora da sme
-> da čita i nova polja cena.
-
-### `GET /courses`, `GET /courses/{courseId}`, `GET /courses/{slug}` (javno)
-Dobijaju cene (sve po osobi, `null` = još nije uneta). `price` ostaje privremeno, front treba da pređe na `prices`:
-```json
-"prices": { "individual": 15000, "pair": 11000, "group": 8000, "ebook": 1500 }
-```
-Javni detalj kursa **više ne vraća `ebookPdf`** (ID fajla e-knjige bio je javan).
-
-### `GET /courses/{courseId}/pricing` (javno)
-Cene po ID-u kursa (koristi ga Payments; radi i za kurs skinut iz ponude):
-```json
-{ "courseId": "guid", "currency": "RSD", "individual": 15000, "pair": 11000, "group": 8000, "ebook": 1500 }
+```bash
+cp .env.example .env          # popuniti, vidi ispod
+docker compose up -d --build
+cd frontend && npm install && npm run dev      # .env.local po uzoru na .env.example
 ```
 
-### `GET /courses/lessons/{lessonId}` [prijavljen]
-- osoblje: uvek; učenik: samo otključane lekcije kursa na koji je upisan.
-- `403` `NO_COURSE_ACCESS` (nije upisan / grupa nije počela) · `403` `LESSON_LOCKED` (još nije otključana)
-  · `404` `LESSON_NOT_FOUND` (ne postoji ili nije objavljena) · `503` `ACCESS_CHECK_UNAVAILABLE` (pokušati ponovo).
-- Odgovor dobija `courseId`; sekcije sortirane po `order`; `content` kao JSON objekat. ❓ ako se ispostavi
-  da Directus čuva nešto što nije validan JSON, ostaje string.
+U `.env` obavezno: `DB_PASSWORD`, `JWT_SECRET` (bar 32 znaka), `RABBITMQ_PASSWORD`, `AUTH_SERVICE_ADMIN_TOKEN` (bar 32 znaka,
+inače Auth ne startuje; prazno = nema imena i kontakata), `DIRECTUS_ADMIN_EMAIL`, `DIRECTUS_ADMIN_PASSWORD` i **`DIRECTUS_SECRET`**
+(nema ga u `.env.example`). Za uplatnice treba i `PAYMENT_RECEIVER_ACCOUNT` (ispravan račun, 18 cifara), inače `503`.
+`.env` se nikad ne komituje.
 
-### Progres ❓
-`/progress/...` iz `API-CONTRACT.md` je u planu za Courses (po upisu iz Groups-a), ali **posle** dela 2.
-Do tada progres ostaje u pregledaču.
+| Šta | Adresa | Provera |
+|---|---|---|
+| Auth | http://localhost:5001 | `/swagger` (nema `/health`) |
+| Courses | http://localhost:5002 | `/swagger`, `/health` |
+| Groups | http://localhost:5003 | `/swagger`, `/health` |
+| Notifications | http://localhost:5004 | `/health` (front ga ne zove) |
+| Payments | http://localhost:5005 | `/swagger`, `/health` |
+| Mailpit (svi mejlovi) | http://localhost:8025 | |
+| Directus | http://localhost:8055 | |
+| RabbitMQ | http://localhost:15672 | |
 
----
-
-## 6. Plaćanja 🔜3 (nacrt, detalji kad krene deo 3)
-
-- `GET /payments/my` — uplate učenika: iznos, popust, rok, status (`Pending`, `Completed`, `Overdue`...).
-- `GET /payments/{id}/slip` — PDF uplatnice (Nalog za uplatu, obrazac 1, sa IPS QR kodom). PDF se ne čuva,
-  pravi se na zahtev, pa se uvek može ponovo preuzeti.
-- Plaćanje odjednom ili u dve rate; rokovi od datuma prvog časa.
-- `GET /pricing/quote?courseId=&type=` — cena sa važećom akcijom (za prikaz na sajtu).
-- Akcije (popusti po datumima) i kasnije paketi: unose ih profesor i admin kroz admin panel.
-- **Valuta:** plaća se u **RSD** (IPS QR i uplatnica rade samo u dinarima). Kasnije: prikaz cene i u drugim
-  valutama (npr. €) po srednjem kursu NBS, samo informativno — backend će davati kurs, front preračunava za prikaz.
+- **CORS** dozvoljava samo `http://localhost:3000`. Na drugom portu (npr. 3001) pregledač blokira pozive.
+- `/health` = `Degraded` (i dalje `200`): neka poruka nije obrađena, javiti backendu.
+- Courses nema svoje migracije, tabele pravi Directus. Na praznoj bazi `GET /courses` vraća `500`.
+- U kolekciji `courses` moraju postojati polja tipa **Decimal**, neobavezna: `price_individual`, `price_pair`, `price_group`.
+- Slike idu iz Directus-a: `{DIRECTUS_URL}/assets/{thumbnail}`.
 
 ---
 
-## 7. Greške (Groups sada, Courses 🔜2, Payments 🔜3)
+## 3. Prijava i tokeni
 
-```json
-{
-  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
-  "title": "Bad Request",
-  "status": 400,
-  "detail": "First lesson date must be in the future.",
-  "code": "CANNOT_SCHEDULE",
-  "traceId": "00-..."
+**Access token** važi 30 min, **refresh token** 60 dana i **jednokratan** je: svako osvežavanje vraća novi par.
+
+Iz access tokena se čitaju `username`, `firstName`, `lastName`, `gender`, `exp` i, pod dugim nazivima (`http://schemas...`),
+ID, mejl i uloga. `useAuth.ts` to već radi. Uloge su `student`, `professor`, `admin` (mala slova).
+
+### Pravila za osvežavanje ✅
+
+1. Osvežiti kad je access token istekao ili servis vrati `401`, pa zahtev ponoviti **jednom**.
+2. Uvek samo jedno osvežavanje odjednom, i **između tabova**. Od dva istovremena, drugo dobija `401`.
+3. Odmah sačuvati **oba** nova tokena.
+4. Iskorišćen refresh token poslat ponovo **posle 10 s** Auth tretira kao krađu: korisnik se odjavljuje **sa svih uređaja**.
+5. `401 INVALID_REFRESH_TOKEN` → na prijavu. `500` → stari token i dalje važi, pokušati kasnije.
+6. Odgovor nije stigao (prekid mreže) → ponoviti jednom i odmah, a ako ni tada ne uspe, tražiti prijavu.
+
+Primer `src/lib/auth/refresh.ts`, proveren nad pravim Auth-om (dva taba, `500`, bez mreže, izgubljen odgovor):
+
+```ts
+import { getApiBaseUrl } from "../api/config";
+import { REFRESH_TOKEN_KEY, clearTokens, getAccessToken, setTokens } from "./tokens";
+
+let inFlight: Promise<string | null> | null = null;
+
+/** Vraća važeći access token; null = korisnik mora ponovo da se prijavi. */
+export function refreshAccessToken(staleToken: string | null): Promise<string | null> {
+    // U jednom tabu svi čekaju isti poziv, a Web Locks čuva redosled između tabova.
+    inFlight ??= navigator.locks
+        .request("auth-refresh", () => doRefresh(staleToken))
+        .finally(() => { inFlight = null; });
+    return inFlight;
+}
+
+async function doRefresh(staleToken: string | null): Promise<string | null> {
+    // Drugi tab je možda već osvežio dok smo čekali bravu.
+    const current = getAccessToken();
+    if (current && current !== staleToken) return current;
+
+    const refreshToken = window.localStorage.getItem(REFRESH_TOKEN_KEY);
+    if (!refreshToken) { clearTokens(); return null; }
+    if (!navigator.onLine) throw new Error("offline"); // ništa nije poslato, tokeni ostaju
+
+    // Ako odgovor ne stigne, ponoviti samo jednom i odmah: posle 10 s to bi bila „krađa”.
+    for (let attempt = 0; attempt < 2; attempt++) {
+        let response: Response;
+        try {
+            response = await fetch(`${getApiBaseUrl("auth")}/auth/refresh`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ refreshToken }),
+                signal: AbortSignal.timeout(4000),
+            });
+        } catch { continue; }
+
+        if (response.ok) {
+            const tokens = await response.json();
+            setTokens(tokens.accessToken, tokens.refreshToken);
+            return tokens.accessToken;
+        }
+        if (response.status >= 500) throw new Error("auth unavailable"); // stari token i dalje važi
+        break;
+    }
+    clearTokens();
+    return null;
 }
 ```
-- **Front gleda `code`** i prikazuje svoju poruku na srpskom. `detail` je na engleskom, za developere, i može da se menja.
-- `401` = token istekao/nema ga (odjava) · `403` = nema prava · `404` = ne postoji · `409` = konflikt (npr. dva
-  istovremena upisa na poslednje mesto, pokušati ponovo).
-- Spisak kodova za Groups: `Services/Groups/GroupsService.API/Errors/ErrorCodes.cs`.
 
----
+Gde ga uključiti:
 
-## 8. Uloge
+- **`http.ts`, pre slanja:** `getAccessToken()` vraća `null` i za istekao token. Tada zvati `refreshAccessToken(readStoredAccessToken())`,
+  a „nisi prijavljen“ javiti tek ako i to vrati `null`.
+- **`http.ts`, na `401`:** umesto `clearTokens()` osvežiti i ponoviti zahtev jednom. Izuzetak iz `refreshAccessToken` prikazati kao
+  „server nije dostupan“, bez odjave.
+- **`useAuth.ts`:** tajmer umesto `clearTokens` neka zove osvežavanje oko minut pre isteka. Ako je pri otvaranju stranice token
+  istekao, a refresh token postoji, držati `loading` dok se osvežavanje ne završi.
+- Web Locks radi samo na HTTPS-u i na `localhost`-u.
 
-| Akcija | Učenik | Profesor | Admin |
-|---|---|---|---|
-| Svoji upisi, pristup, lekcije | ✅ | ✅ | ✅ |
-| Grupe: pravljenje, članovi, termini, datum, start, zamrzavanje | | ✅ | ✅ |
-| Zatvaranje grupe, izmena već dodeljenog termina, audit log (`GET /audit`) | | ✅ | ✅ |
-| Potvrda uplate, akcije/popusti 🔜3 | | ✅ | ✅ |
-
-Profesori imaju ista prava kao admin. Jedina razlika u Groups-u: profesor otvara grupu samo sa sobom kao
-profesorom u terminima, admin može da upiše bilo kog profesora.
-
----
-
-## 8a. Nalog: potvrda mejla i nova lozinka ✅
-
-Mejlove šalje Notifications na osnovu događaja iz Auth-a (`EmailConfirmationRequested`, `PasswordResetRequested`,
-Auth outbox → RabbitMQ). Lokalno se vide na http://localhost:8025. Linkovi u mejlu vode na front:
-`{FRONTEND_BASE_URL}/verify-email?token=…` i `{FRONTEND_BASE_URL}/reset-password?token=…`.
+### Nalog ✅
 
 | Ruta | Telo | Odgovor |
 |---|---|---|
-| `POST /auth/register` | kao do sada | **`201 { message, email, emailConfirmationRequired: true }`** — **bez tokena**, korisnik nije prijavljen. Stiže mejl za potvrdu (link važi 24 h). |
-| `POST /auth/login` | kao do sada | Nepotvrđen mejl → **`403 { "error": "EMAIL_NOT_CONFIRMED" }`** (lozinka je bila tačna) → ponuditi „Pošalji ponovo”. |
-| `POST /auth/confirm-email` | `{ "token" }` | `200` + isti odgovor kao login (`accessToken`, `refreshToken`) → korisnik je odmah prijavljen. `400 INVALID_TOKEN`: link ne važi, istekao ili je već iskorišćen. |
-| `POST /auth/resend-confirmation` | `{ "email" }` | Uvek `200` (ne otkriva da li nalog postoji). Novi link poništava stari; najviše jedan mejl u minutu. |
-| `POST /auth/forgot-password` | `{ "email" }` | Uvek `200`. Mejl sa linkom (važi 1 h, jednokratan). |
-| `POST /auth/reset-password` | `{ "token", "password", "confirmPassword" }` | `200` → poslati na prijavu. Ista pravila za lozinku kao pri registraciji (`400` validacija). Odjavljuje sve uređaje i potvrđuje mejl. `400 INVALID_TOKEN`. |
+| `POST /auth/register` | `username, email, phone, password, confirmPassword, firstName, lastName, gender` | `201 { message, email, emailConfirmationRequired }`, **bez tokena**. `409 USERNAME_EXISTS` / `EMAIL_EXISTS` |
+| `POST /auth/confirm-email` | `{ token }` | `200 { accessToken, refreshToken }`, korisnik je prijavljen. `400 INVALID_TOKEN` |
+| `POST /auth/login` | `{ identifier, password }` (mejl ili korisničko ime) | `200` tokeni · `401 INVALID_CREDENTIALS` · `403 EMAIL_NOT_CONFIRMED` → „Pošalji ponovo“ |
+| `POST /auth/resend-confirmation` | `{ email }` | Uvek `200`; najviše jedan mejl u minutu |
+| `POST /auth/forgot-password` | `{ email }` | Uvek `200` |
+| `POST /auth/reset-password` | `{ token, password, confirmPassword }` | `200` → na prijavu; odjavljuje sve uređaje. `400 INVALID_TOKEN` |
+| `POST /auth/refresh` | `{ refreshToken }` | `200` novi par · `401 INVALID_REFRESH_TOKEN` |
+| `POST /auth/logout` [prijavljen] | `{ refreshToken }` | `200` |
+| `GET /auth/check-username?username=` · `check-email?email=` | | `{ available }` |
+| `GET /auth/me` [prijavljen] | | `id, username, email, phone, firstName, lastName, role, emailConfirmed, createdAt`. `gender` je uvek `""`, čitati ga iz tokena |
 
-Nalozi napravljeni pre ove promene vode se kao potvrđeni. `GET /auth/admin/users*` vraća i `emailConfirmed`.
+- Link za potvrdu važi 24 h, za novu lozinku 1 h. Oba su jednokratna i vode na `/verify-email?token=` i `/reset-password?token=`.
+- **Validacija:** `username` 3–30 znakova (slova, cifre, `_`); telefon `06XXXXXXXX` ili `+3816XXXXXXXX`; ime i prezime do 50;
+  `gender` je `Male` ili `Female`; lozinka bar 8 znakova sa malim i velikim slovom, cifrom i specijalnim znakom.
+- Mejl se čuva malim slovima. Prijava ne razlikuje velika i mala slova.
+- Promena uloge stiže u token tek pri sledećem osvežavanju ili prijavi.
 
 ---
 
-## 9. Ostalo iz `API-CONTRACT.md`
+## 4. Tokovi
 
-- ✅ Groups → Auth putanja za imena (`/auth/admin/users/{id}`) je ispravljena; za imena u lokalnom radu treba
-  `AUTH_SERVICE_ADMIN_TOKEN` u `.env` (privremeno, do bezbednosne runde).
-- ❓ `GET /auth/me` bez `gender`, `PATCH /auth/admin/users/{id}/role`, profesor čita `GET /auth/admin/users/{id}` —
-  Auth još nije pregledan u ovoj rundi.
-- **Directus dozvole:** kad front pređe na `GET /courses/lessons/{id}`, javna uloga u Directus-u gubi čitanje
-  `sections`, `tasks` i `lessons.recording_url` (kako i piše u `API-CONTRACT.md`), i **fajlova** (e-knjiga).
+### Grupa
+
+1. Učenik: `GET /groups/available?courseId=` → `POST /enrollments/group`. Ili osoblje: `POST /groups/{id}/members`.
+2. Grupa sa 3 člana postaje `Ready` (najviše 6).
+3. Osoblje: `PUT /groups/{id}/planned-start`. Dovoljno članova + datum = grupa je **potvrđena** (`confirmedAt`).
+4. Payments pravi plan i uplate, obično za par sekundi. Ako cena nije uneta, plan je `AwaitingPrice` dok se ne unese.
+5. Učenik: `GET /payments/plans/mine` → `GET /payments/{id}/slip`. Osoblje: `POST /payments/{id}/confirm`.
+6. Osoblje: `POST /groups/{id}/start` → upis je `Active`, prve 3 lekcije su otvorene, zatim još 3 svake nedelje.
+
+Grupa pokrenuta bez planiranog datuma potvrđuje se pri startu. Pomeranje datuma pomera rokove neplaćenih uplata i šalje mejl.
+
+**Način plaćanja** (`paymentPlan`: `Full` ili `Installments`, podrazumevano `Full`) šalje se pri upisu. Pre potvrde grupe menja se
+kroz `PUT /enrollments/{id}/payment-plan`, a posle **samo** kroz `PUT /payments/plans/{planId}/kind`, dok ništa nije plaćeno.
+
+### Par
+
+1. `POST /enrollments/invite-partner` `{ courseId, inviteeUserId, paymentPlan? }`. Pozvani dobija mejl sa linkom `/invitations/{token}`.
+2. Stranica zove `GET /invitations/{token}` (bez prijave): `status`, `isExpired`, `courseName`, `inviterName`.
+3. `POST /invitations/{token}/accept` `{ paymentPlan? }` ili `/decline`, **prijavljen kao pozvani**. Bez prijave `401` → prijava, pa nazad
+   na isti link. Drugi korisnik → `404 INVITATION_NOT_FOUND`.
+4. Osoblje dodeljuje termine (`assign-professor-slot`), pa datum i start kao za grupu.
+
+Poziv važi 5 dana, najviše 2 pokušaja po osobi. ❓ Poziv traži **ID** partnera, a učenik nema način da ga nađe po mejlu. Dok se to ne
+reši, kontakt forma na `/enrollment` ostaje pravi put.
+
+### Individualno
+
+`POST /enrollments/individual` `{ courseId, professorId, paymentPlan? }` → grupa sa jednim članom, odmah `Ready`. Osoblje dodeljuje
+termin (`slotIndex: 0`), pa datum i start. ❓ Učenik nema listu profesora, pa i ovde ostaje kontakt forma.
+
+### E-knjiga
+
+`POST /payments` `{ courseId, productType: "Ebook", payerName }`, bez cene:
+
+- `201` nova uplata · `200` već postoji neplaćena, vraća se ista.
+- Odgovor: `paymentId, referenceNumber, amount, currency, qrCodeImageBase64` (PNG), `uplatnicaPdfBase64`.
+- `409 ALREADY_OWNED` · `400 INVALID_PAYMENT` (nije u prodaji) · `404 COURSE_NOT_FOUND`.
+
+Kurs uključuje e-knjigu. 🔜 Preuzimanje fajla još ne postoji.
+
+---
+
+## 5. API po servisu
+
+„Osoblje“ = profesor ili admin. Datumi su UTC (ISO 8601), a `time` termina je `"HH:mm:ss"`. Enum vrednosti su tekst.
+
+### Auth, samo admin ✅
+
+| Ruta | Napomena |
+|---|---|
+| `GET /auth/admin/users`, `GET /auth/admin/users/{id}` | Isti oblik kao `/auth/me`. Profesor dobija `403` |
+| `PATCH /auth/admin/users/{id}/role` | `{ role }`. `400 CANNOT_CHANGE_OWN_ROLE` / `INVALID_ROLE` |
+
+### Courses ✅
+
+| Ruta | Ko | Napomena |
+|---|---|---|
+| `GET /courses` | javno | `id, name, slug, description, prices, thumbnail, level, durationWeeks` |
+| `GET /courses/{id ili slug}` | javno | Isto + `lessons[]`: `id, title, order, recordingUrlDate` i, posle spajanja grana (§1), `sectionIds` |
+| `GET /courses/{id}/pricing` | javno | `courseId, currency, individual, pair, group, ebook` |
+| `GET /courses/lessons/{id}` | prijavljen | `courseId, title, order, recordingUrl, sections[], tasks[]` |
+
+- `prices` = `{ individual, pair, group, ebook }`, po osobi u RSD; `null` = nije uneta. Staro polje `price` ne koristiti.
+- `sections[].content` je JSON (Editor.js), a string ako u bazi nije ispravan JSON. `tasks[].question` je uvek **string**
+  (često JSON u stringu). Tačan odgovor se ne šalje, a predaja zadataka ne postoji.
+- `sectionIds` su samo ID-jevi sekcija, bez sadržaja: front iz njih računa procenat napretka.
+- Lekcija: `403 NO_COURSE_ACCESS` · `403 LESSON_LOCKED` · `404 LESSON_NOT_FOUND` · `503 ACCESS_CHECK_UNAVAILABLE` (pokušati ponovo).
+
+### Groups: upisi ✅
+
+| Ruta | Ko | Odgovor |
+|---|---|---|
+| `GET /enrollments/mine` | prijavljen | Svi moji upisi, i otkazani |
+| `GET /enrollments/access?courseId=` | prijavljen | `hasAccess, enrollmentId, unlockedLessons, accessUntil` |
+| `GET /enrollments/{id}` | vlasnik, osoblje | Detalj upisa, sa `professorId` |
+| `POST /enrollments/group` | prijavljen | `{ groupId, paymentPlan? }` → `201 { enrollmentId, groupId }` |
+| `POST /enrollments/individual` | prijavljen | `201 { enrollmentId, groupId }` |
+| `POST /enrollments/invite-partner` | prijavljen | `201 { enrollmentId, invitationId }` |
+| `PUT /enrollments/{id}/payment-plan` | vlasnik, osoblje | `{ paymentPlan }` → `204` |
+| `POST /enrollments/{id}/cancel` | vlasnik, osoblje | `204` |
+| `POST /enrollments/{id}/freeze`, `/unfreeze` | osoblje | `204` |
+| `GET /invitations/{token}` | javno | Vidi [Par](#par) |
+| `POST /invitations/{token}/accept`, `/decline` | pozvani | `accept` → `200 { enrollmentId, groupId }` |
+
+- `mine`: `id, courseId, courseName, type, status, paymentPlan, groupId, createdAt, activatedAt, cancelledAt, completedAt`.
+  `courseName` je `null` kad Courses ne odgovara.
+- `type`: `Individual` · `Pair` · `Group`. Status upisa: `Searching` · `Ready` · `Active` · `Frozen` · `Completed` · `Cancelled`.
+- Pristup uvek pitati kroz `/access`, ne izvoditi iz statusa. Posle završetka važi još 30 dana i tada je `accessUntil` popunjen:
+  „Sadržaj kursa možete da vidite do ...“. Zamrznut upis nema pristup.
+- Jedan učenik može imati samo jedan neotkazan upis po kursu, inače `400`.
+
+### Groups: grupe ✅
+
+| Ruta | Ko | Napomena |
+|---|---|---|
+| `GET /groups/available?courseId=` | prijavljen | Otvorene grupe |
+| `GET /groups?courseId=&status=&type=&professorId=` | osoblje | Svi filteri opcioni |
+| `GET /groups/{id}` | osoblje | + `startedAt, plannedStartAt, confirmedAt, members[]` |
+| `POST /groups` | osoblje | `{ courseId, slots, formationWindowDays? }` → `201 { groupId }` |
+| `POST /groups/{id}/members` | osoblje | `{ userId, paymentPlan? }` → `201` |
+| `POST /groups/{id}/assign-professor-slot` | osoblje | `{ slotIndex, dayOfWeek, time, professorId }` → `204` |
+| `PUT /groups/{id}/planned-start` | osoblje | `{ plannedStartAt }` → `204`; budućnost, najviše godinu dana |
+| `POST /groups/{id}/start` | osoblje | `{ force?, unlockStartsAt? }` → `204`; `force` = i ispod 3 člana |
+| `POST /groups/{id}/complete` | osoblje | `204`; teško se vraća, tražiti potvrdu |
+| `GET /audit?entityId=&actorUserId=&take=` | osoblje | Ko je šta uradio; najviše 200 |
+
+- Grupa: `id, courseId, type, status, minSize, maxSize, formationWindowEndsAt, slots[]` (u listi i `memberCount`).
+  Status: `Forming` · `Ready` · `Active` · `Completed` · `Dissolved`.
+- `members[]`: `enrollmentId, userId, fullName, status, email, phone`. Kontakt je `null` kad Auth ne odgovara.
+- Nova grupa ima **tačno 3 termina**, različitih po danu i vremenu. `dayOfWeek` je `Monday` … `Sunday`, `slotIndex` 0–2.
+  Profesor otvara grupu samo sa sobom u terminima, admin sa bilo kim.
+- Datume slati sa zonom (`...Z`). Bez zone se `plannedStartAt` čita kao UTC.
+- ⚠️ `professorId` ne nalazi **nove individualne prijave** dok im se ne dodeli termin. Do ispravke tražiti
+  `?type=Individual&status=Ready` bez tog filtera, a izabranog profesora čitati iz `GET /enrollments/{id}`.
+
+### Payments ✅
+
+| Ruta | Ko | Napomena |
+|---|---|---|
+| `GET /payments/my` | prijavljen | Sve moje uplate |
+| `GET /payments/plans/mine` | prijavljen | Planovi sa `payments[]` |
+| `GET /payments/{id}` | vlasnik, osoblje | Jedna uplata |
+| `GET /payments/{id}/slip` | vlasnik, osoblje | PDF. `400 NO_PAYMENT_SLIP`, `503 PAYMENT_SLIPS_UNAVAILABLE` |
+| `POST /payments` | prijavljen | Samo e-knjiga |
+| `PUT /payments/plans/{id}/kind` | vlasnik, osoblje | `{ kind }` → `204`. `409 PLAN_HAS_PAYMENTS` |
+| `POST /payments/{id}/cancel` | osoblje; učenik svoju e-knjigu | `204` |
+| `POST /payments/{id}/confirm` | osoblje | `204`. `400 CANNOT_CONFIRM` ako je već potvrđena |
+| `GET /payments/pending` · `/course/{courseId}` | osoblje | Lista na čekanju · uplate kursa |
+| `GET /payments/plans?status=&courseId=&groupId=&needsReview=&overdue=` | osoblje | Planovi za panel |
+| `POST /payments/plans/{id}/resolve-review` | osoblje | `{ resolution }` → `204` |
+
+- Uplata: `id, userId, courseId, productType, amount, currency, referenceNumber, status, planId, enrollmentId, installmentNumber,
+  dueAt, isOverdue, createdAt, confirmedAt`. Status: `Pending` · `Completed` · `Cancelled`.
+- Plan: `kind`, `status` (`AwaitingPrice` · `Issued` · `Cancelled`), `listPrice, discount, total, paid, hasOverdue, needsReview,
+  reviewReason, reviewResolution, payments[]`.
+- PDF traži token u zaglavlju, pa običan link ne radi: `fetch` → `blob()` → `URL.createObjectURL`. `apiRequest` čita telo kao tekst,
+  pa za PDF treba poseban poziv.
+- Rokovi: cela suma ili prva rata 3 dana pre prvog časa, druga rata 30 dana posle. `isOverdue` je samo oznaka, niko se ne izbacuje.
+- `needsReview`: nešto je plaćeno, a upis je otkazan ili grupa rasformirana. Osoblje odlučuje i upisuje odluku.
+
+---
+
+## 6. Greške
+
+Dva oblika. `getErrorCode` u `http.ts` već čita oba:
+
+```jsonc
+{ "error": "INVALID_CREDENTIALS", "message": "Wrong username or password" }            // Auth
+{ "status": 400, "title": "Bad Request", "detail": "...", "code": "CANNOT_SCHEDULE" }  // Courses, Groups, Payments
+```
+
+- **Prvo gledati HTTP status.** `401` i `403` iz Auth-a i Groups-a mogu stići **bez tela**, pa nema ni koda.
+- Validacija je `400` sa `errors: { "Phone": ["..."] }`. Courses, Groups i Payments dodaju `code: VALIDATION_FAILED`, a Auth nema kod.
+- `409` = neko je u međuvremenu promenio podatke: osvežiti i ponuditi ponovo. U Groups-u tada `code` može biti kod akcije
+  (npr. `INVALID_ENROLLMENT`), zato gledati status.
+
+| Kod | Predlog teksta |
+|---|---|
+| `INVALID_CREDENTIALS` | Pogrešno korisničko ime ili lozinka. |
+| `EMAIL_NOT_CONFIRMED` | Potvrdi mejl adresu da bi se prijavio/la. |
+| `USERNAME_EXISTS` / `EMAIL_EXISTS` | Korisničko ime je zauzeto. / Nalog sa ovim mejlom već postoji. |
+| `INVALID_TOKEN` | Link je istekao ili je već iskorišćen. |
+| `INVALID_REFRESH_TOKEN` | Prijava je istekla, prijavi se ponovo. |
+| `USER_NOT_FOUND` · `INVALID_ROLE` · `CANNOT_CHANGE_OWN_ROLE` | Korisnik ne postoji. · Uloga nije ispravna. · Ne možeš da promeniš svoju ulogu. |
+| `COURSE_NOT_FOUND` · `LESSON_NOT_FOUND` | Kurs ne postoji. · Lekcija ne postoji ili nije objavljena. |
+| `NO_COURSE_ACCESS` · `LESSON_LOCKED` | Nemaš aktivan upis na ovaj kurs. · Lekcija još nije otključana. |
+| `ACCESS_CHECK_UNAVAILABLE` · `PRICING_UNAVAILABLE` | Servis trenutno nije dostupan, pokušaj ponovo. |
+| `INVALID_ENROLLMENT` | Upis nije moguć: grupa je puna ili zatvorena, ili već imaš upis na ovaj kurs. |
+| `INVALID_INVITATION` · `INVITATION_NOT_FOUND` | Poziv nije moguće poslati. · Poziv ne postoji ili nije za tvoj nalog. |
+| `CANNOT_ACCEPT_INVITATION` / `CANNOT_DECLINE_INVITATION` | Na ovaj poziv više ne može da se odgovori. |
+| `CANNOT_CHANGE_PAYMENT_PLAN` | Grupa je potvrđena; način plaćanja menjaš u „Moje uplate“. |
+| `CANNOT_CREATE_GROUP` · `CANNOT_ADD_MEMBER` · `CANNOT_ASSIGN` | Grupa nije napravljena, proveri termine. · Polaznik ne može da se doda. · Termin ne može da se dodeli. |
+| `CANNOT_SCHEDULE` · `CANNOT_START` · `CANNOT_COMPLETE` | Datum nije ispravan ili je grupa već počela. · Grupa ne može da se pokrene. · Grupa ne može da se zatvori. |
+| `CANNOT_CANCEL` · `CANNOT_FREEZE` · `CANNOT_UNFREEZE` | Ovo ne može da se otkaže. · Upis ne može da se zamrzne. · Upis ne može da se nastavi. |
+| `ENROLLMENT_NOT_FOUND` · `GROUP_NOT_FOUND` · `PAYMENT_NOT_FOUND` · `PLAN_NOT_FOUND` | Traženi podatak ne postoji. |
+| `ALREADY_OWNED` | Već imaš ovu e-knjigu ili kurs. |
+| `INVALID_PAYMENT` · `COURSE_PAYMENT_IS_AUTOMATIC` | E-knjiga nije u prodaji. · Uplatnica za kurs stiže sama. |
+| `NO_PAYMENT_SLIP` · `PAYMENT_SLIPS_UNAVAILABLE` | Uplata je već plaćena ili poništena. · Uplatnice trenutno nisu dostupne. |
+| `PLAN_HAS_PAYMENTS` · `CANNOT_CHANGE_PLAN` | Deo je već plaćen, javi se školi. · Način plaćanja više ne može da se menja. |
+| `CANNOT_CONFIRM` · `CANNOT_RESOLVE_REVIEW` | Uplata je već potvrđena. · Odluka ne može da se sačuva. |
+
+Opšti: `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `VALIDATION_FAILED`, `BUSINESS_RULE_VIOLATION`, `INVALID_COURSE_ID`,
+`INTERNAL_ERROR`.
+
+---
+
+## 7. Testiranje sa fronta
+
+### Nalozi
+
+Gotovih naloga nema. Registrovati bar 5 korisnika (3 polaznika, profesor, admin), potvrditi mejl u Mailpit-u, pa prvom adminu
+dodeliti ulogu u lokalnoj bazi:
+
+```bash
+docker exec authdb psql -U postgres authdb -c "update users set role='admin' where username='moj_admin'"
+```
+
+Zatim se **ponovo prijaviti**. Ostale uloge admin menja na `/admin/users`.
+
+### Scenariji
+
+API deo svih scenarija prošao je 2026-12-29 na čistom okruženju. Ekrane na frontu treba proveriti.
+
+- [ ] **Registracija:** forma → mejl u Mailpit-u → link prijavljuje. Isti link drugi put → `INVALID_TOKEN`. Prijava pre potvrde → `EMAIL_NOT_CONFIRMED`.
+- [ ] **Osvežavanje:** staviti `Jwt__AccessTokenMinutes=1` za `auth.api` u compose-u (ne komitovati), otvoriti dva taba i čekati 2 min.
+  Oba ostaju prijavljena, a u Network-u je jedan `/auth/refresh`.
+- [ ] **Nova lozinka:** prijava u dva pregledača → reset → oba traže prijavu najkasnije kad im istekne access token.
+- [ ] **Grupa do uplatnice:** profesor pravi grupu → 3 polaznika uđu (jedan na rate) → datum → svako ima plan, a polaznik na rate dve
+  uplate → PDF se otvara → osoblje potvrdi → uplata je `Completed`.
+- [ ] **Lekcije:** pre starta `NO_COURSE_ACCESS`; posle starta otvorene su 1–3, a 4. je `LESSON_LOCKED`; osoblje vidi sve.
+- [ ] **Zamrzavanje:** `freeze` → pristup nestaje; `unfreeze` → vraća se.
+- [ ] **Par:** poziv poslati iz Swagger-a (treba ID partnera) → link iz mejla → odjavljen ide na prijavu i nazad → drugi nalog dobija `404` →
+  pozvani prihvata.
+- [ ] **E-knjiga:** dva klika vraćaju istu uplatu; polaznik koji ima kurs dobija `ALREADY_OWNED`.
+- [ ] **Prava:** polaznik na `/admin` i `/professor`, tuđa uplatnica → `404`, potvrda uplate kao polaznik → `403`.
+- [ ] **Pad servisa:** `docker compose stop payments.api` → jasna poruka i „pokušaj ponovo“, bez odjave.
+
+Za demo postoji i `docs/DEMO-CHECKLIST.md` na grani fronta.
+
+---
+
+## 8. Šta se sprema na backendu
+
+Ništa odavde još ne postoji i **nema rokova**. Oblik ruta može da se promeni, pa ne graditi na njima bez dogovora.
+
+### Planirano 🔜
+
+| Šta | Uticaj na front | Šta može unapred |
+|---|---|---|
+| Mejl sa uplatnicom (3b) | Link iz mejla vodi na uplate | Stranica „Moje uplate“ |
+| Akcije i popusti (3c), `GET /pricing/quote` | Stara i nova cena; ekran za unos akcija | Prikaz `listPrice`, `discount`, `total` |
+| Cene u drugim valutama (3d) | Samo informativno, plaća se u RSD | Cene formatirati na jednom mestu |
+| Progres na serveru (`/progress/...`) i završetak kursa | Zamenjuje progres iz pregledača | Držati ga iza `useLessonProgress` |
+| Ograničenje broja zahteva | Novi status `429` na prijavi, registraciji, mejlovima i pozivima | Poruka „Sačekaj malo pa pokušaj ponovo“ |
+| Paginacija lista za osoblje | Promeniće se oblik odgovora (grupe, uplate, korisnici) | Pozive držati samo u `src/lib/api` |
+| Preuzimanje e-knjige | Dugme posle potvrđene uplate | |
+| Jedan domen za sve (bez CORS-a) | Menjaju se samo `NEXT_PUBLIC_*` adrese | Nigde ne upisivati adrese u kod |
+| Zatvaranje Directus-a za javnost | Sekcije, zadaci i snimci samo kroz Courses | Iz Directus-a čitati samo slike i početnu |
+
+### Čeka odluku ❓
+
+- Kako učenik bira partnera (po mejlu?) i profesora (javna lista?). Bez toga par i individualno ostaju na kontakt formi.
+- Kako profesor nalazi učenika kojeg dodaje u grupu: treba mu ID, a listu korisnika vidi samo admin.
+- Da li zamrznut učenik vidi sadržaj i kako nastavlja ako se grupa završi.
+- Prebacivanje u drugu grupu (sada: otkaži, pa dodaj ponovo).
+- Pristup lekcijama bez plaćene rate (sada uplata ne utiče na pristup).
+- Povraćaj novca: tekst u uslovima korišćenja čeka vlasnika.

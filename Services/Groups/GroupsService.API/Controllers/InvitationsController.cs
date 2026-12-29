@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using GroupsService.API.DTOs;
 using GroupsService.API.Errors;
@@ -11,10 +11,10 @@ namespace GroupsService.API.Controllers;
 //   1) GET  /invitations/{token}         - prikaze ko poziva i na koji kurs,
 //   2) POST /invitations/{token}/accept  - ili /decline, na klik korisnika.
 // GET ne menja stanje (mejl klijenti i skeneri linkova automatski otvaraju linkove, pa
-// bi GET koji prihvata poziv mogao da ga prihvati bez korisnika). Rute su bez JWT-a:
-// token u URL-u je jednokratan, slucajan i vezan za tacno jedan poziv.
+// bi GET koji prihvata poziv mogao da ga prihvati bez korisnika). GET pregled je bez JWT-a,
+// a accept/decline traze prijavu kao pozvani korisnik: link moze da procuri (prosledjen
+// mejl), a prihvatanje bira nacin placanja i vodi do uplatnica.
 [Route("invitations")]
-[AllowAnonymous]
 public class InvitationsController : ApiControllerBase
 {
     private readonly GetInvitationByTokenHandler _getByToken;
@@ -32,6 +32,7 @@ public class InvitationsController : ApiControllerBase
     }
 
     [HttpGet("{token}")]
+    [AllowAnonymous]
     [ProducesResponseType<InvitationDetailDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetByToken(string token)
@@ -49,7 +50,7 @@ public class InvitationsController : ApiControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Accept(string token, [FromBody] AcceptInvitationRequest? request)
     {
-        var result = await _accept.Handle(new AcceptInvitationCommand(token, request?.PaymentPlan));
+        var result = await _accept.Handle(new AcceptInvitationCommand(token, CurrentUserId, request?.PaymentPlan));
         return Ok(new InvitationAcceptedResponse(result.InviteeEnrollmentId, result.GroupId));
     }
 
@@ -60,7 +61,7 @@ public class InvitationsController : ApiControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Decline(string token)
     {
-        await _decline.Handle(new DeclineInvitationCommand(token));
+        await _decline.Handle(new DeclineInvitationCommand(token, CurrentUserId));
         return NoContent();
     }
 }

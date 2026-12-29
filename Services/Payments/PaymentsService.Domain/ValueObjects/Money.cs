@@ -4,6 +4,9 @@ namespace PaymentsService.Domain.ValueObjects;
 
 public class Money : ValueObject
 {
+    // Uplatnica i IPS QR su samo u dinarima.
+    public const string Rsd = "RSD";
+
     public decimal Amount { get; }
     public string Currency { get; }
 

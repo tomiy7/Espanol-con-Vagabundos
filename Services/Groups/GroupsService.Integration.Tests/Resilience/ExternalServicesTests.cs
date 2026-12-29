@@ -111,7 +111,9 @@ public class ExternalServiceClientTests
                 $$"""[{"id":"{{courseId}}","name":"Spanish A1","slug":"a1","price":10}]""")))),
             Options.Create(new CoursesServiceOptions { BaseUrl = BaseUrl }), NullLogger<CoursesServiceDirectory>.Instance);
 
-        Assert.Equal("Ana Ivic", (await users.GetUserContactAsync(userId))?.FullName);
+        var contact = await users.GetUserContactAsync(userId);
+        Assert.Equal("Ana Ivic", contact?.FullName);
+        Assert.Null(contact?.Phone); // prazan telefon iz Auth-a = nema telefona
         Assert.Equal("Spanish A1", await courses.GetCourseNameAsync(courseId));
     }
 }

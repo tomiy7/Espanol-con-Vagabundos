@@ -34,6 +34,8 @@ Poslednja izmena: 2026-11-27
 3. **Payments prerada** — preduslov u Groups-u ✅: izbor plaćanja (`paymentPlan`) pri upisu, promena pre potvrde,
    `Start` potvrđuje grupu bez planiranog datuma. Payments se radi u delovima: 3a jezgro, 3b uplatnica (Obrazac 1,
    IPS QR, model 97) i mejlovi, 3c akcije, 3d kurs valuta.
+   **3a ✅**: planovi iz događaja grupe, rate i rokovi, potvrda (osoblje), pregled za plaćeno-pa-otkazano
+   (odluku donose profesori), e-knjiga sa serverskom cenom, compose (5005), CI.
    Ranije stavke za Payments: — uplatnica iz događaja (iznos sa servera, zaključan pri izdavanju), cela suma ili dve rate,
    rokovi od datuma prvog časa (pomeraju se za neplaćene), blaga strogost (zakasnela = oznaka za osoblje),
    PDF na zahtev u izgledu Naloga za uplatu (Obrazac 1) + NBS IPS QR, testovi, CI, compose.
@@ -58,7 +60,7 @@ Poslednja izmena: 2026-11-27
 - Zamrznut učenik kad se grupa završi: kako nastavlja? Operacija **prebacivanja u drugu grupu** ne postoji.
 - Ručni „complete“ grupe: da li automatski završava i sve aktivne članove?
 - Istek maksimalnog zamrzavanja (30 dana): podsetnik profesoru, automatska odluka ili ništa?
-- Prihvatanje pozivnice preko linka iz mejla: sada bez prijave (token je dovoljan). Tražiti prijavu kao pozvani korisnik?
+- ~~Prihvatanje pozivnice preko linka iz mejla bez prijave?~~ Odlučeno 2026-12-26: accept/decline traže prijavu kao pozvani korisnik.
 
 ### 4. Isti nivo kvaliteta za ostale servise
 - Auth, Courses, Payments: testovi zloupotrebe i otkaza kao za Groups (vidi `Services/Groups/GroupsService.Integration.Tests/Security` i `Resilience`).

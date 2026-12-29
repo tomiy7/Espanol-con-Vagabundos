@@ -17,7 +17,9 @@ public static class MessagingServiceCollectionExtensions
         services.AddSingleton(registry);
         services.AddHostedService<RabbitMqConsumerService>();
 
-        services.AddHealthChecks().AddCheck<RabbitMqHealthCheck>("rabbitmq", HealthStatus.Unhealthy);
+        services.AddHealthChecks()
+            .AddCheck<RabbitMqHealthCheck>("rabbitmq", HealthStatus.Unhealthy)
+            .AddCheck<DeadLetterHealthCheck>("rabbitmq-dead-letters", HealthStatus.Degraded);
 
         return new MessagingBuilder(services, registry);
     }

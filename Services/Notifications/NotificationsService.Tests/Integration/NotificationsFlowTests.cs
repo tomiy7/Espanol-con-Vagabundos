@@ -153,7 +153,16 @@ public class NotificationsFlowTests : IAsyncLifetime
 
         await using var bus = await TestBus.ConnectAsync();
         Assert.Equal(1u, await bus.MessageCountAsync(NotificationsFactory.TestQueue + ".dead"));
+
+        // poruka u .dead: /health je Degraded, ali i dalje 200 (compose/CI ne padaju)
+        var health = await _factory.CreateClient().GetAsync("/health");
+        Assert.Equal(System.Net.HttpStatusCode.OK, health.StatusCode);
+        Assert.Equal("Degraded", await health.Content.ReadAsStringAsync());
+
         await bus.DeleteQueueAsync(NotificationsFactory.TestQueue + ".dead"); // ostali testovi broje od nule
+
+        // .dead red ne postoji (obrisan): nema mrtvih poruka
+        Assert.Equal("Healthy", await (await _factory.CreateClient().GetAsync("/health")).Content.ReadAsStringAsync());
     }
 
     [IntegrationFact]
@@ -198,5 +207,76 @@ public class NotificationsFlowTests : IAsyncLifetime
         await Publish(e);
         Assert.Single(await _factory.Mail.WaitForAsync(student.Email, 1));
         Assert.Equal(NotificationStatus.Sent, Assert.Single(_factory.Sent()).Status);
+    }
+
+    // Pokrece jos jednu instancu servisa sa svojim redom, koja salje na lazni SMTP server.
+    private async Task WithSmtp(FakeSmtpServer smtp, string name, Func<TestBus, string, Task> test)
+    {
+        var exchange = $"coursesite-tests-{name}.events";
+        var queue = $"notifications-tests-{name}";
+        await using var bus = await TestBus.ConnectAsync(exchange);
+        await bus.DeleteQueueAsync(queue);
+        await bus.DeleteQueueAsync(queue + ".dead");
+
+        await using var api = _factory.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
+        {
+            services.Configure<SmtpOptions>(o => { o.Host = "127.0.0.1"; o.Port = smtp.Port; });
+            services.Configure<Messaging.RabbitMq.RabbitMqOptions>(o => { o.Exchange = exchange; o.QueueName = queue; });
+        }));
+        _ = api.Server;
+        await TestBus.WaitForConsumerAsync(queue, exchange);
+        await test(bus, queue + ".dead");
+    }
+
+    private static async Task WaitUntil(Func<Task<bool>> condition)
+    {
+        var until = DateTime.UtcNow.AddSeconds(15);
+        while (!await condition())
+        {
+            Assert.True(DateTime.UtcNow < until, "Condition was not met in time.");
+            await Task.Delay(100);
+        }
+    }
+
+    [IntegrationFact]
+    public async Task A_rejected_address_is_not_retried_and_other_members_still_get_the_mail()
+    {
+        var bad = _factory.Users.Add("Ana");
+        var good = _factory.Users.Add("Ivan");
+        await using var smtp = new FakeSmtpServer(to => to == bad.Email ? "550 5.1.1 No such user" : "250 OK");
+
+        await WithSmtp(smtp, "rejected", async (bus, dead) =>
+        {
+            var e = new GroupDissolved(Guid.NewGuid(), _factory.Courses.Add("A1"))
+            {
+                GroupType = "Group",
+                Members = [new GroupMemberInfo(Guid.NewGuid(), bad.UserId), new GroupMemberInfo(Guid.NewGuid(), good.UserId)]
+            };
+            await bus.PublishAsync(e);
+            await WaitUntil(() => Task.FromResult(_factory.Sent().Any(n => n.Status == NotificationStatus.Sent)));
+
+            var failed = Assert.Single(_factory.Sent(), n => n.RecipientUserId == bad.UserId);
+            Assert.Equal(NotificationStatus.Failed, failed.Status);
+            Assert.Equal(1, failed.Attempts);
+            Assert.Equal(good.Email, Assert.Single(smtp.Accepted));
+            Assert.Equal(0u, await bus.MessageCountAsync(dead));
+        });
+    }
+
+    [IntegrationFact]
+    public async Task A_permanent_smtp_error_goes_to_the_dead_letter_queue_after_one_attempt()
+    {
+        var student = _factory.Users.Add("Ana");
+        await using var smtp = new FakeSmtpServer(_ => "554 5.7.1 Relay access denied");
+
+        await WithSmtp(smtp, "permanent", async (bus, dead) =>
+        {
+            await bus.PublishAsync(new EnrollmentFrozen(Guid.NewGuid(), student.UserId, _factory.Courses.Add("A1")));
+            await WaitUntil(async () => await bus.MessageCountAsync(dead) == 1);
+
+            var record = Assert.Single(_factory.Sent());
+            Assert.Equal(NotificationStatus.Pending, record.Status); // vracena poruka salje ponovo
+            Assert.Equal(1, record.Attempts);
+        });
     }
 }

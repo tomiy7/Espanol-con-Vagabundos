@@ -7,7 +7,8 @@ public class FakeUserDirectory : IUserDirectory
 {
     private readonly Dictionary<Guid, UserContact> _users = new();
 
-    public void Add(Guid userId, string name) => _users[userId] = new UserContact(userId, $"{name}@test.local", name);
+    public void Add(Guid userId, string name, string? phone = null) =>
+        _users[userId] = new UserContact(userId, $"{name}@test.local", name, phone);
     public void Clear() => _users.Clear();
 
     public Task<UserContact?> GetUserContactAsync(Guid userId, CancellationToken ct = default) =>

@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace AuthService.API.Entities;
@@ -61,4 +61,8 @@ public class User
 
     [Column("email_confirmed_at")]
     public DateTime? EmailConfirmedAt { get; set; }
+
+    // Mejl se cuva i trazi malim slovima (Ana@x.com i ana@x.com su isti nalog).
+    // Baza to cuva check constraint-om CK_Users_EmailLowercase.
+    public static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
 }

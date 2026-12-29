@@ -25,7 +25,7 @@ services:
     image: directus/directus:latest
     
   rabbitmq:
-    image: rabbitmq:4-management-alpine
+    image: rabbitmq:4.4.1-management-alpine
 
   groupsdb:
     image: postgres:16
@@ -47,6 +47,12 @@ services:
     build:
       context: .
       dockerfile: Services/Notifications/NotificationsService.API/Dockerfile
+
+  payments.api:
+    image: payments.api
+    build:
+      context: .
+      dockerfile: Services/Payments/PaymentsService.API/Dockerfile
 
 volumes:
   auth_data:

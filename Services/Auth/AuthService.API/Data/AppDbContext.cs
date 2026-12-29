@@ -1,4 +1,4 @@
-﻿using AuthService.API.Entities;
+using AuthService.API.Entities;
 using AuthService.API.Outbox;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,10 +24,15 @@ public class AppDbContext : DbContext
             .IsUnique();
 
         modelBuilder.Entity<User>()
-            .ToTable(t => t.HasCheckConstraint(
-                "CK_Users_Role",
-                $"role IN ('{Roles.Student}', '{Roles.Professor}', '{Roles.Admin}')"
-            ));
+            .ToTable(t =>
+            {
+                t.HasCheckConstraint(
+                    "CK_Users_Role",
+                    $"role IN ('{Roles.Student}', '{Roles.Professor}', '{Roles.Admin}')"
+                );
+                // Mejl samo malim slovima: jedinstveni IX_users_email tako vazi bez obzira na slova.
+                t.HasCheckConstraint("CK_Users_EmailLowercase", "email = lower(email)");
+            });
         
         modelBuilder.Entity<RefreshToken>()
             .HasIndex(u => u.Token)

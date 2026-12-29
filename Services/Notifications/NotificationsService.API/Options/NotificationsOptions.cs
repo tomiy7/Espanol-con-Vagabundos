@@ -37,8 +37,8 @@ public sealed class AuthServiceOptions
 
     public string BaseUrl { get; set; } = string.Empty;
 
-    // GET /auth/admin/users/{id} trazi admin token - isti privremeni pristup kao u Groups
-    // (staticki token iz konfiguracije; prava service-to-service autentikacija kasnije).
+    // Servisni kljuc za Auth GET /auth/admin/users/{id} (AUTH_SERVICE_ADMIN_TOKEN u .env,
+    // isti kao ServiceAuth:ApiKey na Auth-u, najmanje 32 znaka). NE upisivati admin JWT korisnika.
     public string ServiceAdminToken { get; set; } = string.Empty;
 }
 

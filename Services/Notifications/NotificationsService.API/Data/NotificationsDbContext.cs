@@ -8,6 +8,7 @@ public static class NotificationStatus
     public const string Pending = "Pending";   // zapoceto slanje (ili je slanje palo, ponavlja se)
     public const string Sent = "Sent";
     public const string Skipped = "Skipped";   // namerno nije poslato (npr. korisnik nema mejl)
+    public const string Failed = "Failed";     // SMTP trajno odbio adresu, ne ponavlja se
 }
 
 // Trag svakog mejla. (EventId, primalac, sablon) je jedinstven: ista poruka stigla dvaput
