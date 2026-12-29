@@ -24,6 +24,7 @@ public interface IEmailTemplates
     EmailMessage GroupStarted(string? name, string? course, IReadOnlyList<WeeklySlot> schedule, DateTime unlockStartsAtUtc);
     EmailMessage GroupDissolved(string? name, string? course, string groupType);
     EmailMessage FirstLessonRescheduled(string? name, string? course, DateTime oldAtUtc, DateTime newAtUtc);
+    EmailMessage MemberMoved(string? name, string? course, IReadOnlyList<WeeklySlot> schedule, DateTime? firstLessonAtUtc);
     EmailMessage EnrollmentFrozen(string? name, string? course);
     EmailMessage EnrollmentUnfrozen(string? name, string? course);
     EmailMessage EnrollmentCancelled(string? name, string? course);

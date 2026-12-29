@@ -27,6 +27,11 @@ public class AddMemberRequest
     public PaymentPlan? PaymentPlan { get; set; }
 }
 
+public class MoveMemberRequest
+{
+    public Guid TargetGroupId { get; set; }
+}
+
 // Telo je opciono: { "paymentPlan": "Installments" }.
 public class AcceptInvitationRequest
 {

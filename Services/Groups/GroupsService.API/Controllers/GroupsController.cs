@@ -7,6 +7,7 @@ using GroupsService.Application.Commands.AssignProfessorToSlot;
 using GroupsService.Application.Commands.CompleteGroup;
 using GroupsService.Application.Commands.CreateGroup;
 using GroupsService.Application.Commands.JoinGroup;
+using GroupsService.Application.Commands.MoveMember;
 using GroupsService.Application.Commands.SchedulePlannedStart;
 using GroupsService.Application.Commands.StartGroup;
 using GroupsService.Application.Interfaces;
@@ -27,6 +28,7 @@ public class GroupsController : ApiControllerBase
     private readonly GetGroupByIdHandler _getGroupById;
     private readonly CreateGroupHandler _createGroup;
     private readonly JoinGroupHandler _joinGroup;
+    private readonly MoveMemberHandler _moveMember;
     private readonly AssignProfessorToSlotHandler _assignProfessor;
     private readonly StartGroupHandler _startGroup;
     private readonly CompleteGroupHandler _completeGroup;
@@ -39,6 +41,7 @@ public class GroupsController : ApiControllerBase
         GetGroupByIdHandler getGroupById,
         CreateGroupHandler createGroup,
         JoinGroupHandler joinGroup,
+        MoveMemberHandler moveMember,
         AssignProfessorToSlotHandler assignProfessor,
         StartGroupHandler startGroup,
         CompleteGroupHandler completeGroup,
@@ -50,6 +53,7 @@ public class GroupsController : ApiControllerBase
         _getGroupById = getGroupById;
         _createGroup = createGroup;
         _joinGroup = joinGroup;
+        _moveMember = moveMember;
         _assignProfessor = assignProfessor;
         _startGroup = startGroup;
         _completeGroup = completeGroup;
@@ -109,7 +113,7 @@ public class GroupsController : ApiControllerBase
     }
 
     // Osoblje ubacuje ucenika u grupu (npr. po odgovorima iz Google forme). Izbacivanje ide
-    // kroz POST /enrollments/{id}/cancel, a premestanje je izbacivanje + dodavanje.
+    // kroz POST /enrollments/{id}/cancel, a premestanje kroz /move ispod.
     [HttpPost("{groupId:guid}/members")]
     [Authorize(Roles = Roles.Staff)]
     [ErrorCode(ErrorCodes.CannotAddMember)]
@@ -126,6 +130,25 @@ public class GroupsController : ApiControllerBase
         return CreatedAtAction(nameof(EnrollmentsController.GetById), "Enrollments",
             new { enrollmentId = result.EnrollmentId },
             new EnrollmentCreatedResponse(result.EnrollmentId, result.GroupId));
+    }
+
+    // Premestanje ucenika u drugu grupu istog kursa pre pocetka (dogovor sa ucenikom je van
+    // sistema). Upis i izbor placanja ostaju isti; ucenik dobija mejl sa novim terminima.
+    [HttpPost("{groupId:guid}/members/{enrollmentId:guid}/move")]
+    [Authorize(Roles = Roles.Staff)]
+    [ErrorCode(ErrorCodes.CannotMoveMember)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> MoveMember(
+        Guid groupId, Guid enrollmentId, MoveMemberRequest request, CancellationToken cancellationToken)
+    {
+        await _moveMember.Handle(new MoveMemberCommand(groupId, enrollmentId, request.TargetGroupId), cancellationToken);
+
+        await _audit.RecordAsync(CurrentUserId, "MoveMember", "Group", groupId,
+            $"enrollment={enrollmentId}, target={request.TargetGroupId}");
+        return NoContent();
     }
 
     // Dodela ili izmena profesora i termina (za Pair/Individual profesor potvrdjuje

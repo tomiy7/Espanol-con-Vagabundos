@@ -41,7 +41,8 @@ public class Group : AggregateRoot
     // jednom i ne brise se, i kad grupa kasnije padne ispod minimuma (uplatnice ostaju).
     public DateTime? ConfirmedAt { get; private set; }
 
-    // Konkurentnost: raste pri svakoj promeni clanova. EF ga koristi kao concurrency
+    // Konkurentnost: raste pri svakoj promeni clanova, izbora placanja, datuma prvog casa i pri startu (ko udje
+    // dok se grupa potvrdjuje inace ne bi bio u dogadjaju potvrde i ostao bi bez uplatnice). EF ga koristi kao concurrency
     // token, pa dva paralelna upisa na zadnje mesto ne mogu oba da prodju - drugi
     // dobija DbUpdateConcurrencyException (hvata se u RepositoryBase).
     public int Version { get; private set; }
@@ -122,6 +123,45 @@ public class Group : AggregateRoot
 
     public void AddMember(Guid enrollmentId, Guid userId, PaymentPlan paymentPlan = PaymentPlan.Full)
     {
+        var alreadyConfirmed = ConfirmedAt.HasValue;
+        Enter(enrollmentId, userId, paymentPlan);
+
+        if (alreadyConfirmed)
+            AddDomainEvent(new MemberJoinedConfirmedGroup(Id, enrollmentId, userId));
+    }
+
+    // Premestanje clana u drugu grupu istog kursa pre pocetka (npr. 6 + 2 u 4 + 4, po dogovoru
+    // sa ucenikom). Rok formiranja ciljne grupe ne vazi za osoblje. Potvrdjena grupa ne sme da
+    // padne ispod minimuma (vec manja sme da se isprazni).
+    public void MoveMemberTo(Group target, Guid enrollmentId)
+    {
+        if (target.Id == Id)
+            throw new GroupsDomainException("The member is already in this group.");
+
+        if (Type != GroupType.Group || target.Type != GroupType.Group)
+            throw new GroupsDomainException("Members can be moved only between open groups.");
+
+        if (target.CourseId != CourseId)
+            throw new GroupsDomainException("Members can be moved only between groups of the same course.");
+
+        if (Status is not (GroupStatus.Forming or GroupStatus.Ready))
+            throw new GroupsDomainException($"Members cannot be moved from a group in status {Status}.");
+
+        if (ConfirmedAt.HasValue && _members.Count == MinSize)
+            throw new GroupsDomainException($"A confirmed group cannot fall below {MinSize} members.");
+
+        var member = _members.FirstOrDefault(m => m.EnrollmentId == enrollmentId)
+            ?? throw new GroupsDomainException("Enrollment is not a member of this group.");
+
+        target.Enter(member.EnrollmentId, member.UserId, member.PaymentPlan);
+        RemoveMember(enrollmentId);
+
+        // Posle GroupConfirmed ciljne grupe (ako je bas ovo potvrdjuje), sa njenim stanjem.
+        target.AddDomainEvent(new MemberMoved(target.Id, enrollmentId, member.UserId, Id));
+    }
+
+    private void Enter(Guid enrollmentId, Guid userId, PaymentPlan paymentPlan)
+    {
         if (Status is not (GroupStatus.Forming or GroupStatus.Ready))
             throw new GroupsDomainException($"Cannot join group in status {Status}.");
 
@@ -136,9 +176,6 @@ public class Group : AggregateRoot
         _members.Add(new GroupMember(enrollmentId, userId, DateTime.UtcNow, paymentPlan));
         Version++;
         AddDomainEvent(new GroupMemberJoined(Id, enrollmentId));
-
-        if (ConfirmedAt.HasValue)
-            AddDomainEvent(new MemberJoinedConfirmedGroup(Id, enrollmentId, userId));
 
         if (Status == GroupStatus.Forming && _members.Count >= MinSize)
         {
@@ -169,6 +206,7 @@ public class Group : AggregateRoot
         // (i samo za nju postoje uplatnice). Pre potvrde je promena interna.
         var old = PlannedStartAt;
         PlannedStartAt = at;
+        Version++;
         AddDomainEvent(old.HasValue && ConfirmedAt.HasValue
             ? new FirstLessonRescheduled(Id, old.Value, at)
             : new FirstLessonScheduled(Id));
@@ -177,7 +215,8 @@ public class Group : AggregateRoot
     }
 
     // Izbor placanja clana sme da se menja samo dok grupa nije potvrdjena - posle toga
-    // Payments vec ima uplatnice i on odlucuje (da li je nesto placeno).
+    // Payments vec ima uplatnice i on odlucuje (da li je nesto placeno). Dogadjaj ide i kad je
+    // izbor isti: premesten clan vec ima plan u Payments-u, gde je izbor mogao da bude drugaciji.
     public void ChangeMemberPaymentPlan(Guid enrollmentId, PaymentPlan paymentPlan)
     {
         if (ConfirmedAt.HasValue)
@@ -187,6 +226,8 @@ public class Group : AggregateRoot
             ?? throw new GroupsDomainException("Enrollment is not a member of this group.");
 
         member.ChangePaymentPlan(paymentPlan);
+        Version++;
+        AddDomainEvent(new PaymentPlanChosen(Id, enrollmentId, member.UserId, paymentPlan));
     }
 
     private void ConfirmIfPossible(DateTime now)
@@ -278,6 +319,7 @@ public class Group : AggregateRoot
             throw new GroupsDomainException("Lesson unlock date must be within a year of the group start.");
 
         Status = GroupStatus.Active;
+        Version++;
         StartedAt = startedAt;
         UnlockStartsAt = unlockStartsAt ?? startedAt;
 

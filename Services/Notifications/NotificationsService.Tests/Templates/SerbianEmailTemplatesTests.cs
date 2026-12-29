@@ -29,6 +29,7 @@ public class SerbianEmailTemplatesTests
             data.Add("dissolved Pair" + suffix, Templates.GroupDissolved(name, course, "Pair"));
             data.Add("dissolved Group" + suffix, Templates.GroupDissolved(name, course, "Group"));
             data.Add("rescheduled" + suffix, Templates.FirstLessonRescheduled(name, course, at, at.AddDays(7)));
+            data.Add("moved" + suffix, Templates.MemberMoved(name, course, slots, name is null ? null : at));
             data.Add("frozen" + suffix, Templates.EnrollmentFrozen(name, course));
             data.Add("unfrozen" + suffix, Templates.EnrollmentUnfrozen(name, course));
             data.Add("cancelled" + suffix, Templates.EnrollmentCancelled(name, course));

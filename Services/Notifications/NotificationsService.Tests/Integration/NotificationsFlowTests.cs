@@ -66,6 +66,25 @@ public class NotificationsFlowTests : IAsyncLifetime
         Assert.Equal(next.Email, Assert.Single(_factory.Sent()).Email);
     }
 
+    [IntegrationTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Moved_member_gets_the_new_schedule_and_the_first_lesson_only_when_it_is_known(bool confirmed)
+    {
+        var student = _factory.Users.Add("Ana");
+        var course = _factory.Courses.Add("Španski A1");
+        DateTime? firstLesson = confirmed ? new DateTime(2027, 1, 11, 17, 0, 0, DateTimeKind.Utc) : null;
+
+        await Publish(new MemberMoved(Guid.NewGuid(), student.UserId, course, Guid.NewGuid(), Guid.NewGuid(), "Full", firstLesson,
+            [new GroupSlotInfo(DayOfWeek.Tuesday, new TimeOnly(19, 30))]));
+
+        var mail = Assert.Single(await _factory.Mail.WaitForAsync(student.Email, 1));
+        Assert.Equal("Premešten/a si u drugu grupu", mail.Subject);
+        Assert.Contains("„Španski A1“", mail.Text);
+        Assert.Contains("utorak u 19:30", mail.Text);
+        Assert.Equal(confirmed, mail.Text.Contains("Prvi čas: 11. 1. 2027. u 18:00"));
+    }
+
     [IntegrationFact]
     public async Task The_same_event_delivered_twice_sends_one_mail()
     {

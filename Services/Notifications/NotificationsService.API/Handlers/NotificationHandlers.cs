@@ -186,6 +186,18 @@ public sealed class FirstLessonRescheduledHandler(NotificationContext ctx) : IIn
     }
 }
 
+// Osoblje je premestilo ucenika u drugu grupu: samo njemu, sa novim terminima.
+public sealed class MemberMovedHandler(NotificationContext ctx) : IIntegrationEventHandler<MemberMoved>
+{
+    public async Task HandleAsync(MemberMoved e, CancellationToken ct)
+    {
+        var course = await ctx.CourseAsync(e.CourseId, ct);
+        var schedule = e.Slots.Select(s => new WeeklySlot(s.DayOfWeek, s.Time)).ToList();
+        await ctx.SendAsync(e, e.UserId, "member-moved",
+            to => ctx.Templates.MemberMoved(to.FullName, course, schedule, e.FirstLessonAt), ct);
+    }
+}
+
 // ---------- Auth: mejl i ime su u dogadjaju, pa se Auth ne pita ----------
 
 public sealed class EmailConfirmationRequestedHandler(NotificationContext ctx)

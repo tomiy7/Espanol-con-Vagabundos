@@ -95,6 +95,8 @@ if (rabbitMq.GetValue(nameof(RabbitMqOptions.Enabled), true))
         .AddHandler<GroupConfirmed, GroupConfirmedConsumer>()
         .AddHandler<MemberJoinedConfirmedGroup, MemberJoinedConfirmedGroupConsumer>()
         .AddHandler<FirstLessonRescheduled, FirstLessonRescheduledConsumer>()
+        .AddHandler<MemberMoved, MemberMovedConsumer>()
+        .AddHandler<PaymentPlanChosen, PaymentPlanChosenConsumer>()
         .AddHandler<EnrollmentCancelled, EnrollmentCancelledConsumer>()
         .AddHandler<GroupDissolved, GroupDissolvedConsumer>();
 }

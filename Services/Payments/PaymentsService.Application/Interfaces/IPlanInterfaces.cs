@@ -6,7 +6,6 @@ namespace PaymentsService.Application.Interfaces;
 
 public interface IPaymentPlanRepository : IAsyncRepository<PaymentPlan>
 {
-    Task<PaymentPlan?> GetAsync(Guid enrollmentId, Guid groupId, CancellationToken cancellationToken);
     Task<List<PaymentPlan>> GetByGroupAsync(Guid groupId, CancellationToken cancellationToken);
     Task<List<PaymentPlan>> GetByEnrollmentAsync(Guid enrollmentId, CancellationToken cancellationToken);
     Task<List<Guid>> GetAwaitingPriceIdsAsync(CancellationToken cancellationToken);

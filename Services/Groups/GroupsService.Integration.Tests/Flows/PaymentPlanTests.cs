@@ -79,6 +79,24 @@ public class PaymentPlanTests : ApiTestBase
         Assert.Equal("Full", await PlanOf(invitee));
     }
 
+    // I kad je izbor isti: u Payments-u je mogao da bude promenjen, a Groups to ne zna.
+    [IntegrationTheory]
+    [InlineData("Installments")]
+    [InlineData("Full")]
+    public async Task Every_explicit_choice_is_published(string plan)
+    {
+        var professor = TestUser.Professor();
+        var groupId = await CreateGroup(professor);
+        var student = TestUser.Student();
+        var enrollmentId = await AddMember(professor, groupId, student);
+
+        await AssertStatus(HttpStatusCode.NoContent, await ChangePlan(student, enrollmentId, plan));
+
+        var data = Assert.Single(Events(), e => e.Type == "PaymentPlanChosen").Data;
+        Assert.Equal((groupId, enrollmentId, student.Id, plan), (data.GetProperty("groupId").GetGuid(),
+            data.GetProperty("enrollmentId").GetGuid(), data.GetProperty("userId").GetGuid(), data.GetProperty("paymentPlan").GetString()));
+    }
+
     [IntegrationFact]
     public async Task Unknown_plan_values_are_rejected()
     {

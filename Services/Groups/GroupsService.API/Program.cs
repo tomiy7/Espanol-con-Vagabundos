@@ -13,6 +13,7 @@ using GroupsService.Application.Commands.CreateIndividualEnrollment;
 using GroupsService.Application.Commands.FreezeEnrollment;
 using GroupsService.Application.Commands.InvitePartner;
 using GroupsService.Application.Commands.JoinGroup;
+using GroupsService.Application.Commands.MoveMember;
 using GroupsService.Application.Commands.RespondToInvitation;
 using GroupsService.Application.Commands.StartGroup;
 using GroupsService.Application.Commands.ChangePaymentPlan;
@@ -25,8 +26,8 @@ using GroupsService.Application.Queries.GetEnrollmentById;
 using GroupsService.Application.Queries.GetGroupById;
 using GroupsService.Application.Queries.GetGroups;
 using GroupsService.Application.Queries.GetInvitationByToken;
-using GroupsService.Application.Queries.GetMyEnrollments;
 using GroupsService.Application.Queries.GetMyInvitations;
+using GroupsService.Application.Queries.GetMyEnrollments;
 using GroupsService.Infrastructure.Clients;
 using GroupsService.Infrastructure.Data;
 using GroupsService.Infrastructure.Messaging;
@@ -98,6 +99,7 @@ builder.Services.AddHttpClient<ICourseDirectory, CoursesServiceDirectory>(c => c
 builder.Services.AddScoped<CreateIndividualEnrollmentHandler>();
 builder.Services.AddScoped<CreateGroupHandler>();
 builder.Services.AddScoped<JoinGroupHandler>();
+builder.Services.AddScoped<MoveMemberHandler>();
 builder.Services.AddScoped<InvitePartnerHandler>();
 builder.Services.AddScoped<AcceptInvitationHandler>();
 builder.Services.AddScoped<DeclineInvitationHandler>();
@@ -117,9 +119,9 @@ builder.Services.AddScoped<GetEnrollmentByIdHandler>();
 builder.Services.AddScoped<GetMyEnrollmentsHandler>();
 builder.Services.AddScoped<CheckAccessHandler>();
 builder.Services.AddScoped<GetInvitationByTokenHandler>();
+builder.Services.AddScoped<GetMyInvitationsHandler>();
 
 // Poruke (RabbitMQ): odlazni dogadjaji idu kroz outbox (GroupDbContext ih upisuje u istoj
-builder.Services.AddScoped<GetMyInvitationsHandler>();
 // transakciji, OutboxDispatcher ih salje), a dolazni CourseCompleted obradjuje
 // CourseCompletedEventHandler. RabbitMq:Enabled=false iskljucuje slanje i slusanje
 // (outbox i dalje upisuje, pa se nista ne gubi).
