@@ -1,6 +1,6 @@
 # Vodič za frontend: API, lokalni rad, testiranje i šta se sprema
 
-> **Stanje na dan 2026-12-29.** Backend: `fix/security-hardening` (`5576a7b`). Front: `feature/frontend` (`7225a72`).
+> **Stanje na dan 2026-12-29.** Backend: `dev` + `feature/enrollment-regrouping`. Front: `feature/frontend` (`7225a72`).
 > Ovaj fajl zamenjuje `docs/API-CONTRACT.md` sa grane fronta. Kad se backend promeni, menja se ovaj fajl.
 >
 > Oznake: ✅ radi · 🔜 planirano, **još ne postoji** · ❓ čeka odluku
@@ -50,12 +50,16 @@ Konflikti i kako ih rešiti:
 - [ ] **`BuyCourseButton`** se nigde ne koristi i šalje `productType: "Course"` → uvek `400`. Obrisati ili prepraviti za e-knjigu ([§4](#e-knjiga)).
 - [ ] **Tekst na `/admin/payments`** „polaznik dobija pristup kursu“ posle potvrde uplate nije tačan: pristup daje start grupe.
 - [ ] **Stranica `/invitations/{token}`** ne postoji, a mejl za par vodi na nju ([§4](#par)).
+- [ ] **Par i individualno** više ne moraju preko kontakt forme: poziv ide na mejl partnera ([§4](#par)), a profesor se bira iz
+  liste ([§4](#individualno)).
 - [ ] **Greške:** prikazivati svoj tekst po `code`. `message` i `detail` su na engleskom i mogu da se promene ([§6](#6-greške)).
 
 ### Backend je spreman, ekrani nedostaju
 
 - [ ] „Moje uplate“: `GET /payments/plans/mine`, PDF uplatnice, promena odjednom/rate.
 - [ ] Osoblje: planovi sa filterima, zakasnele uplate, `needsReview` i beleženje odluke.
+- [ ] Osoblje: pretraga učenika pri dodavanju u grupu, premeštanje u drugu grupu ([§4](#premeštanje-u-drugu-grupu)).
+- [ ] „Pozivi za mene“: `GET /invitations/mine`, npr. posle prve prijave.
 - [ ] Kupovina e-knjige. Dodela termina za par i individualno. Pregled audit loga.
 
 ---
@@ -208,21 +212,36 @@ Grupa pokrenuta bez planiranog datuma potvrđuje se pri startu. Pomeranje datuma
 **Način plaćanja** (`paymentPlan`: `Full` ili `Installments`, podrazumevano `Full`) šalje se pri upisu. Pre potvrde grupe menja se
 kroz `PUT /enrollments/{id}/payment-plan`, a posle **samo** kroz `PUT /payments/plans/{planId}/kind`, dok ništa nije plaćeno.
 
+### Premeštanje u drugu grupu
+
+Osoblje: `POST /groups/{id}/members/{enrollmentId}/move` `{ targetGroupId }` → `204`. Primer: 6 + 2 postaje 4 + 4, po dogovoru sa
+učenicima.
+
+- Samo između otvorenih grupa (`type: Group`) istog kursa koje nisu počele. Ciljna ne sme biti puna.
+- Potvrđena grupa ne sme pasti sa 3 na 2 člana. Rok formiranja ciljne grupe ovde ne važi.
+- Upis, način plaćanja i uplate ostaju isti. Rokovi neplaćenih uplata prate datum nove grupe, uz malo kašnjenje. Učenik dobija mejl.
+- `400 CANNOT_MOVE_MEMBER` · `404 GROUP_NOT_FOUND` / `ENROLLMENT_NOT_FOUND` · `409` osvežiti obe grupe i ponuditi ponovo.
+
 ### Par
 
-1. `POST /enrollments/invite-partner` `{ courseId, inviteeUserId, paymentPlan? }`. Pozvani dobija mejl sa linkom `/invitations/{token}`.
+1. `POST /enrollments/invite-partner` `{ courseId, inviteeEmail, paymentPlan? }`. Partner **ne mora da ima nalog**. Dobija mejl sa
+   linkom `/invitations/{token}`.
 2. Stranica zove `GET /invitations/{token}` (bez prijave): `status`, `isExpired`, `courseName`, `inviterName`.
-3. `POST /invitations/{token}/accept` `{ paymentPlan? }` ili `/decline`, **prijavljen kao pozvani**. Bez prijave `401` → prijava, pa nazad
-   na isti link. Drugi korisnik → `404 INVITATION_NOT_FOUND`.
+3. `POST /invitations/{token}/accept` `{ paymentPlan? }` ili `/decline`, **prijavljen nalogom sa mejlom na koji je poziv
+   stigao**. Bez prijave `401` → prijava ili registracija, pa nazad na isti link. Drugi mejl → `404 INVITATION_NOT_FOUND`.
+   Posle registracije otvoreni pozivi su i u `GET /invitations/mine`.
 4. Osoblje dodeljuje termine (`assign-professor-slot`), pa datum i start kao za grupu.
 
-Poziv važi 5 dana, najviše 2 pokušaja po osobi. ❓ Poziv traži **ID** partnera, a učenik nema način da ga nađe po mejlu. Dok se to ne
-reši, kontakt forma na `/enrollment` ostaje pravi put.
+Poziv važi 5 dana, najviše 2 pokušaja po mejlu i 10 poziva za 24 sata. Odgovor na slanje **ne govori** da li partner ima nalog ili
+već ima upis na taj kurs; to drugo saznaje partner kad prihvati (`400`).
 
 ### Individualno
 
 `POST /enrollments/individual` `{ courseId, professorId, paymentPlan? }` → grupa sa jednim članom, odmah `Ready`. Osoblje dodeljuje
-termin (`slotIndex: 0`), pa datum i start. ❓ Učenik nema listu profesora, pa i ovde ostaje kontakt forma.
+termin (`slotIndex: 0`), pa datum i start. Profesor se bira iz `GET /auth/professors`. Ako izabrani više nije profesor →
+`400 INVALID_ENROLLMENT`; ako provera nije uspela → `503 USER_CHECK_UNAVAILABLE` (pokušati ponovo).
+
+Zato ovaj upis radi samo ako je u `.env` popunjen `AUTH_SERVICE_ADMIN_TOKEN` (bar 32 znaka); bez njega uvek stiže `503`.
 
 ### E-knjiga
 
@@ -239,6 +258,13 @@ Kurs uključuje e-knjigu. 🔜 Preuzimanje fajla još ne postoji.
 ## 5. API po servisu
 
 „Osoblje“ = profesor ili admin. Datumi su UTC (ISO 8601), a `time` termina je `"HH:mm:ss"`. Enum vrednosti su tekst.
+
+### Auth: pretraga ljudi ✅
+
+| Ruta | Ko | Napomena |
+|---|---|---|
+| `GET /auth/professors` | prijavljen | `[{ id, fullName }]` |
+| `GET /auth/users/search?q=` | osoblje | Samo učenici, po imenu, korisničkom imenu ili mejlu: `[{ id, fullName, username, email }]`, najviše 20. `q` ima 3 do 100 znakova, inače `400 INVALID_SEARCH` |
 
 ### Auth, samo admin ✅
 
@@ -275,6 +301,7 @@ Kurs uključuje e-knjigu. 🔜 Preuzimanje fajla još ne postoji.
 | `PUT /enrollments/{id}/payment-plan` | vlasnik, osoblje | `{ paymentPlan }` → `204` |
 | `POST /enrollments/{id}/cancel` | vlasnik, osoblje | `204` |
 | `POST /enrollments/{id}/freeze`, `/unfreeze` | osoblje | `204` |
+| `GET /invitations/mine` | prijavljen | Otvoreni pozivi za moj mejl: `token, courseId, courseName, inviterName, expiresAt` |
 | `GET /invitations/{token}` | javno | Vidi [Par](#par) |
 | `POST /invitations/{token}/accept`, `/decline` | pozvani | `accept` → `200 { enrollmentId, groupId }` |
 
@@ -294,6 +321,7 @@ Kurs uključuje e-knjigu. 🔜 Preuzimanje fajla još ne postoji.
 | `GET /groups/{id}` | osoblje | + `startedAt, plannedStartAt, confirmedAt, members[]` |
 | `POST /groups` | osoblje | `{ courseId, slots, formationWindowDays? }` → `201 { groupId }` |
 | `POST /groups/{id}/members` | osoblje | `{ userId, paymentPlan? }` → `201` |
+| `POST /groups/{id}/members/{enrollmentId}/move` | osoblje | `{ targetGroupId }` → `204`, vidi [Premeštanje](#premeštanje-u-drugu-grupu) |
 | `POST /groups/{id}/assign-professor-slot` | osoblje | `{ slotIndex, dayOfWeek, time, professorId }` → `204` |
 | `PUT /groups/{id}/planned-start` | osoblje | `{ plannedStartAt }` → `204`; budućnost, najviše godinu dana |
 | `POST /groups/{id}/start` | osoblje | `{ force?, unlockStartsAt? }` → `204`; `force` = i ispod 3 člana |
@@ -306,8 +334,8 @@ Kurs uključuje e-knjigu. 🔜 Preuzimanje fajla još ne postoji.
 - Nova grupa ima **tačno 3 termina**, različitih po danu i vremenu. `dayOfWeek` je `Monday` … `Sunday`, `slotIndex` 0–2.
   Profesor otvara grupu samo sa sobom u terminima, admin sa bilo kim.
 - Datume slati sa zonom (`...Z`). Bez zone se `plannedStartAt` čita kao UTC.
-- ⚠️ `professorId` ne nalazi **nove individualne prijave** dok im se ne dodeli termin. Do ispravke tražiti
-  `?type=Individual&status=Ready` bez tog filtera, a izabranog profesora čitati iz `GET /enrollments/{id}`.
+- `requestedProfessorId` (lista i detalj): profesor kog je učenik izabrao za individualne časove, inače `null`. Filter `professorId`
+  nalazi i te prijave dok nemaju termin: `?type=Individual&status=Ready&professorId=` su „moji zahtevi“.
 
 ### Payments ✅
 
@@ -361,11 +389,12 @@ Dva oblika. `getErrorCode` u `http.ts` već čita oba:
 | `COURSE_NOT_FOUND` · `LESSON_NOT_FOUND` | Kurs ne postoji. · Lekcija ne postoji ili nije objavljena. |
 | `NO_COURSE_ACCESS` · `LESSON_LOCKED` | Nemaš aktivan upis na ovaj kurs. · Lekcija još nije otključana. |
 | `ACCESS_CHECK_UNAVAILABLE` · `PRICING_UNAVAILABLE` | Servis trenutno nije dostupan, pokušaj ponovo. |
+| `USER_CHECK_UNAVAILABLE` · `INVALID_SEARCH` | Servis trenutno nije dostupan, pokušaj ponovo. · Unesi bar 3 znaka. |
 | `INVALID_ENROLLMENT` | Upis nije moguć: grupa je puna ili zatvorena, ili već imaš upis na ovaj kurs. |
 | `INVALID_INVITATION` · `INVITATION_NOT_FOUND` | Poziv nije moguće poslati. · Poziv ne postoji ili nije za tvoj nalog. |
 | `CANNOT_ACCEPT_INVITATION` / `CANNOT_DECLINE_INVITATION` | Na ovaj poziv više ne može da se odgovori. |
 | `CANNOT_CHANGE_PAYMENT_PLAN` | Grupa je potvrđena; način plaćanja menjaš u „Moje uplate“. |
-| `CANNOT_CREATE_GROUP` · `CANNOT_ADD_MEMBER` · `CANNOT_ASSIGN` | Grupa nije napravljena, proveri termine. · Polaznik ne može da se doda. · Termin ne može da se dodeli. |
+| `CANNOT_CREATE_GROUP` · `CANNOT_ADD_MEMBER` · `CANNOT_MOVE_MEMBER` · `CANNOT_ASSIGN` | Grupa nije napravljena, proveri termine. · Polaznik ne može da se doda. · Polaznik ne može da se premesti u ovu grupu. · Termin ne može da se dodeli. |
 | `CANNOT_SCHEDULE` · `CANNOT_START` · `CANNOT_COMPLETE` | Datum nije ispravan ili je grupa već počela. · Grupa ne može da se pokrene. · Grupa ne može da se zatvori. |
 | `CANNOT_CANCEL` · `CANNOT_FREEZE` · `CANNOT_UNFREEZE` | Ovo ne može da se otkaže. · Upis ne može da se zamrzne. · Upis ne može da se nastavi. |
 | `ENROLLMENT_NOT_FOUND` · `GROUP_NOT_FOUND` · `PAYMENT_NOT_FOUND` · `PLAN_NOT_FOUND` | Traženi podatak ne postoji. |
@@ -405,8 +434,10 @@ API deo svih scenarija prošao je 2026-12-29 na čistom okruženju. Ekrane na fr
   uplate → PDF se otvara → osoblje potvrdi → uplata je `Completed`.
 - [ ] **Lekcije:** pre starta `NO_COURSE_ACCESS`; posle starta otvorene su 1–3, a 4. je `LESSON_LOCKED`; osoblje vidi sve.
 - [ ] **Zamrzavanje:** `freeze` → pristup nestaje; `unfreeze` → vraća se.
-- [ ] **Par:** poziv poslati iz Swagger-a (treba ID partnera) → link iz mejla → odjavljen ide na prijavu i nazad → drugi nalog dobija `404` →
-  pozvani prihvata.
+- [ ] **Par:** poziv na mejl **bez naloga** → link iz mejla → registracija tim mejlom → poziv je i u `/invitations/mine` → drugi nalog
+  dobija `404` → pozvani prihvata.
+- [ ] **Individualno:** profesor iz liste → prijava se vidi kod njega kroz filter `professorId` → dodela termina.
+- [ ] **Premeštanje:** 4 + 3 → premestiti jednog → učenik ima isti upis i istu uplatnicu, sa rokom po novoj grupi, i mejl o novim terminima.
 - [ ] **E-knjiga:** dva klika vraćaju istu uplatu; polaznik koji ima kurs dobija `ALREADY_OWNED`.
 - [ ] **Prava:** polaznik na `/admin` i `/professor`, tuđa uplatnica → `404`, potvrda uplate kao polaznik → `403`.
 - [ ] **Pad servisa:** `docker compose stop payments.api` → jasna poruka i „pokušaj ponovo“, bez odjave.
@@ -435,9 +466,6 @@ Ništa odavde još ne postoji i **nema rokova**. Oblik ruta može da se promeni,
 
 ### Čeka odluku ❓
 
-- Kako učenik bira partnera (po mejlu?) i profesora (javna lista?). Bez toga par i individualno ostaju na kontakt formi.
-- Kako profesor nalazi učenika kojeg dodaje u grupu: treba mu ID, a listu korisnika vidi samo admin.
 - Da li zamrznut učenik vidi sadržaj i kako nastavlja ako se grupa završi.
-- Prebacivanje u drugu grupu (sada: otkaži, pa dodaj ponovo).
 - Pristup lekcijama bez plaćene rate (sada uplata ne utiče na pristup).
 - Povraćaj novca: tekst u uslovima korišćenja čeka vlasnika.
