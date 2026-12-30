@@ -155,9 +155,9 @@ public class ProgressTests(CoursesFactory factory) : IAsyncLifetime
     }
 
     [IntegrationFact]
-    public async Task Finishing_everything_in_the_last_week_completes_the_course_once()
+    public async Task Finishing_everything_after_the_last_week_completes_the_course_once()
     {
-        var enrollment = factory.Groups.Grant(_course.Id, 36, courseWeek: Weeks);
+        var enrollment = factory.Groups.Grant(_course.Id, 36, courseWeek: Weeks + 1);
         await MarkAll();
         await Mark(0);
         var progress = await Progress();
@@ -178,14 +178,14 @@ public class ProgressTests(CoursesFactory factory) : IAsyncLifetime
 
     // Sadrzaj se cesto dodaje usput: prve tri objavljene lekcije nisu ceo kurs.
     [IntegrationFact]
-    public async Task Finishing_early_waits_for_the_last_week()
+    public async Task Finishing_early_waits_until_the_last_week_is_over()
     {
-        var enrollment = factory.Groups.Grant(_course.Id, 33, courseWeek: Weeks - 1);
+        var enrollment = factory.Groups.Grant(_course.Id, 33, courseWeek: Weeks);
         await MarkAll();
         Assert.Equal(100, Int(await Progress(), "percentage"));
         Assert.Empty(factory.Outbox());
 
-        factory.Groups.Grant(_course.Id, 36, courseWeek: Weeks, enrollmentId: enrollment);
+        factory.Groups.Grant(_course.Id, 36, courseWeek: Weeks + 1, enrollmentId: enrollment);
         await Progress();
 
         Assert.Single(factory.Outbox());
@@ -219,7 +219,7 @@ public class ProgressTests(CoursesFactory factory) : IAsyncLifetime
     [IntegrationFact]
     public async Task Parallel_last_marks_complete_the_course_once()
     {
-        factory.Groups.Grant(_course.Id, 36, courseWeek: Weeks);
+        factory.Groups.Grant(_course.Id, 36, courseWeek: Weeks + 1);
 
         await Task.WhenAll(Enumerable.Range(0, 9).Select(i => Mark(i % 3)));
         await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Progress()));

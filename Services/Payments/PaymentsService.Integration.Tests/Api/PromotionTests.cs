@@ -127,6 +127,25 @@ public class PromotionTests(PaymentsFactory factory) : PaymentsTestBase(factory)
         Assert.Equal(4000, Plans().Single(p => p.UserId == member.UserId).Total);
     }
 
+    // Payments nije radio u trenutku potvrde: racuna se kad je grupa potvrdjena, ne kad je poruka stigla.
+    [IntegrationTheory]
+    [InlineData(-60, 4000)] // potvrdjena tokom akcije
+    [InlineData(-240, 8000)] // potvrdjena pre akcije
+    public async Task Late_message_uses_the_moment_of_confirmation(int confirmedMinutes, decimal total)
+    {
+        var now = DateTime.UtcNow;
+        var course = Factory.Pricing.AddCourse();
+        var promotion = await Promote(50, startsAt: now.AddHours(-3));
+        if (total < 8000)
+            await AssertStatus(HttpStatusCode.NoContent, await Post(Staff, $"/payments/promotions/{promotion}/end"));
+
+        var member = Member();
+        await Publish(Confirmed(course, "Group", FirstLesson, member) with { OccurredAt = now.AddMinutes(confirmedMinutes) });
+
+        await Eventually(() => Plans().Any(p => p.UserId == member.UserId && p.Status == PlanStatus.Issued), "plan is issued");
+        Assert.Equal(total, Plans().Single(p => p.UserId == member.UserId).Total);
+    }
+
     [IntegrationFact]
     public async Task Ebook_is_sold_with_the_discount()
     {

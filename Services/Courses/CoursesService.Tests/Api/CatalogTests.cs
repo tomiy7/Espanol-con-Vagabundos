@@ -140,4 +140,18 @@ public class CatalogTests(CoursesFactory factory) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("Healthy", await response.Content.ReadAsStringAsync());
     }
+
+    // Osoblje moze da ostavi trajanje prazno: jedan takav kurs ne sme da obori ceo katalog.
+    [IntegrationFact]
+    public async Task Course_without_a_duration_does_not_break_the_catalog()
+    {
+        var course = Seed.Course();
+        await factory.SeedAsync(course);
+        await factory.ExecuteSqlAsync("ALTER TABLE courses ALTER COLUMN duration_weeks DROP NOT NULL");
+        await factory.ExecuteSqlAsync("UPDATE courses SET duration_weeks = NULL");
+        var client = factory.CreateClient();
+
+        foreach (var url in new[] { "/courses", $"/courses/{course.Id}", $"/courses/{course.Id}/pricing" })
+            Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync(url)).StatusCode);
+    }
 }
