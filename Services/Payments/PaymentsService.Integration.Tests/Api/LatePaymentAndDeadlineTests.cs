@@ -1,6 +1,13 @@
 using System.Net;
+using System.Reflection;
 using Messaging.Contracts;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using PaymentsService.Application.Commands;
+using PaymentsService.Application.Interfaces;
 using PaymentsService.Domain.Enums;
+using PaymentsService.Domain.Exceptions;
+using PaymentsService.Domain.Plans;
 using PaymentsService.Integration.Tests.Infrastructure;
 
 namespace PaymentsService.Integration.Tests.Api;
@@ -109,6 +116,45 @@ public class LatePaymentAndDeadlineTests(PaymentsFactory factory) : PaymentsTest
 
             Assert.True(Sum(student.Id, PaymentStatus.Completed) + Sum(student.Id, PaymentStatus.Pending) <= Plans().Single().Total,
                 $"round {round}: billed twice");
+        }
+    }
+
+    // Isto, ali sigurno najgorim redosledom: potvrda se zavrsi izmedju dva citanja ponovnog izdavanja.
+    [IntegrationFact]
+    public async Task Slip_paid_while_it_is_being_reissued_is_not_issued_again()
+    {
+        var (student, _) = await Issued("Full");
+        var old = PaymentsOf(student.Id)[0].Id;
+        await AssertStatus(HttpStatusCode.NoContent, await Post(_professor, $"/payments/{old}/cancel"));
+
+        using var scope = Factory.Services.CreateScope();
+        var services = scope.ServiceProvider;
+        var plans = DispatchProxy.Create<IPaymentPlanRepository, BeforePlanIsRead>();
+        ((BeforePlanIsRead)(object)plans).Setup(services.GetRequiredService<IPaymentPlanRepository>(), () => Confirm(old));
+        var handler = new ReissuePaymentHandler(
+            services.GetRequiredService<IPaymentRepository>(), plans, services.GetRequiredService<IPlanPaymentQueries>(),
+            services.GetRequiredService<IAuditTrail>(), services.GetRequiredService<IOptions<ScheduleRules>>());
+
+        await Assert.ThrowsAsync<PaymentsDomainException>(() =>
+            handler.Handle(new ReissuePaymentCommand(old, _professor.Id, null), CancellationToken.None));
+
+        Assert.Equal(PaymentStatus.Completed, Assert.Single(PaymentsOf(student.Id)).Status);
+    }
+
+    public class BeforePlanIsRead : DispatchProxy
+    {
+        private IPaymentPlanRepository _inner = null!;
+        private Func<Task> _before = null!;
+
+        public void Setup(IPaymentPlanRepository inner, Func<Task> before) => (_inner, _before) = (inner, before);
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args) =>
+            method!.Name == nameof(IPaymentPlanRepository.GetByIdAsync) ? Read((Guid)args![0]!) : method.Invoke(_inner, args);
+
+        private async Task<PaymentPlan?> Read(Guid id)
+        {
+            await _before();
+            return await _inner.GetByIdAsync(id);
         }
     }
 
