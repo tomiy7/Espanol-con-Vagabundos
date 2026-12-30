@@ -56,7 +56,7 @@ public class PaymentPlanTests : ApiTestBase
         var inviter = TestUser.Student();
         var invitee = TestUser.Student();
         await AssertStatus(HttpStatusCode.Created, await Post(inviter, "/enrollments/invite-partner",
-            new { courseId = CourseId, inviteeUserId = invitee.Id, paymentPlan = "Installments" }));
+            new { courseId = CourseId, inviteeEmail = invitee.Email, paymentPlan = "Installments" }));
         var token = Factory.WithDb(db => db.PartnerInvitations.Single().Token);
         await AssertStatus(HttpStatusCode.OK, await Post(invitee, $"/invitations/{token}/accept",
             new { paymentPlan = "Installments" }));
@@ -70,13 +70,31 @@ public class PaymentPlanTests : ApiTestBase
     {
         var inviter = TestUser.Student();
         var invitee = TestUser.Student();
-        await Post(inviter, "/enrollments/invite-partner", new { courseId = CourseId, inviteeUserId = invitee.Id });
+        await Post(inviter, "/enrollments/invite-partner", new { courseId = CourseId, inviteeEmail = invitee.Email });
         var token = Factory.WithDb(db => db.PartnerInvitations.Single().Token);
 
         var response = await ClientFor(invitee).PostAsync($"/invitations/{token}/accept", null);
 
         await AssertStatus(HttpStatusCode.OK, response);
         Assert.Equal("Full", await PlanOf(invitee));
+    }
+
+    // I kad je izbor isti: u Payments-u je mogao da bude promenjen, a Groups to ne zna.
+    [IntegrationTheory]
+    [InlineData("Installments")]
+    [InlineData("Full")]
+    public async Task Every_explicit_choice_is_published(string plan)
+    {
+        var professor = TestUser.Professor();
+        var groupId = await CreateGroup(professor);
+        var student = TestUser.Student();
+        var enrollmentId = await AddMember(professor, groupId, student);
+
+        await AssertStatus(HttpStatusCode.NoContent, await ChangePlan(student, enrollmentId, plan));
+
+        var data = Assert.Single(Events(), e => e.Type == "PaymentPlanChosen").Data;
+        Assert.Equal((groupId, enrollmentId, student.Id, plan), (data.GetProperty("groupId").GetGuid(),
+            data.GetProperty("enrollmentId").GetGuid(), data.GetProperty("userId").GetGuid(), data.GetProperty("paymentPlan").GetString()));
     }
 
     [IntegrationFact]

@@ -466,6 +466,46 @@ public class AuthController : ControllerBase
         });
     }
 
+    // Profesori za izbor pri individualnom upisu (samo ime).
+    [HttpGet("professors")]
+    [Authorize]
+    [ProducesResponseType(typeof(List<ProfessorDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> GetProfessorsAsync(CancellationToken cancellationToken)
+    {
+        var professors = await _userRepository.GetProfessorsAsync(cancellationToken);
+        return Ok(professors.Select(u => new ProfessorDto(u.Id, FullName(u))));
+    }
+
+    private const int SearchMinLength = 3;
+    private const int SearchMaxLength = 100;
+    private const int SearchLimit = 20;
+
+    // Osoblje trazi ucenika kog dodaje u grupu.
+    [HttpGet("users/search")]
+    [Authorize(Roles = $"{Roles.Professor},{Roles.Admin}")]
+    [ProducesResponseType(typeof(List<UserSearchResultDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponseDto), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> SearchStudentsAsync([FromQuery] string? q, CancellationToken cancellationToken)
+    {
+        var text = q?.Trim() ?? string.Empty;
+        if (text.Length is < SearchMinLength or > SearchMaxLength)
+        {
+            return BadRequest(new ErrorResponseDto
+            {
+                Error = AuthErrorCodes.InvalidSearch,
+                Message = $"Search text must have {SearchMinLength} to {SearchMaxLength} characters"
+            });
+        }
+
+        var students = await _userRepository.SearchStudentsAsync(text, SearchLimit, cancellationToken);
+        return Ok(students.Select(u => new UserSearchResultDto(u.Id, FullName(u), u.Username, u.Email)));
+    }
+
+    private static string FullName(User user) => $"{user.FirstName} {user.LastName}".Trim();
+
     [HttpGet("admin/users")]
     [Authorize(Roles = Roles.Admin)]
     [ProducesResponseType(

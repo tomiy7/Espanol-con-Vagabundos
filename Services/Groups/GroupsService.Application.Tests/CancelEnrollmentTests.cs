@@ -57,9 +57,9 @@ public class CancelEnrollmentTests : HandlerTestBase
     {
         var inviter = Guid.NewGuid();
         var invitee = Guid.NewGuid();
-        await Invite().Handle(new InvitePartnerCommand(inviter, invitee, CourseId));
+        await Invite().Handle(InviteTo(inviter, invitee), default);
         var token = Invitations.Items.Single().Token;
-        var accepted = await Accept().Handle(new AcceptInvitationCommand(token, invitee));
+        var accepted = await Accept().Handle(new AcceptInvitationCommand(token, invitee, EmailOf(invitee)));
 
         var inviteeEnrollment = Enrollments.Items.Single(e => e.Id == accepted.InviteeEnrollmentId);
         var inviterEnrollment = Enrollments.Items.Single(e => e.UserId == inviter);

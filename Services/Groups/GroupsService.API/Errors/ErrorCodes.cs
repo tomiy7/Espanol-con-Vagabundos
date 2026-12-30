@@ -15,6 +15,7 @@ public static class ErrorCodes
 
     // upisi
     public const string InvalidEnrollment = "INVALID_ENROLLMENT";
+    public const string UserCheckUnavailable = "USER_CHECK_UNAVAILABLE";
     public const string InvalidInvitation = "INVALID_INVITATION";
     public const string InvalidCourseId = "INVALID_COURSE_ID";
     public const string CannotCancel = "CANNOT_CANCEL";
@@ -25,6 +26,7 @@ public static class ErrorCodes
     // grupe
     public const string CannotCreateGroup = "CANNOT_CREATE_GROUP";
     public const string CannotAddMember = "CANNOT_ADD_MEMBER";
+    public const string CannotMoveMember = "CANNOT_MOVE_MEMBER";
     public const string CannotAssign = "CANNOT_ASSIGN";
     public const string CannotStart = "CANNOT_START";
     public const string CannotComplete = "CANNOT_COMPLETE";

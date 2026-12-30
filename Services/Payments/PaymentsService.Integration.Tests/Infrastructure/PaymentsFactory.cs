@@ -136,6 +136,14 @@ public sealed class IntegrationFactAttribute : FactAttribute
     }
 }
 
+public sealed class IntegrationTheoryAttribute : TheoryAttribute
+{
+    public IntegrationTheoryAttribute()
+    {
+        if (!PaymentsFactory.IsConfigured) Skip = new IntegrationFactAttribute().Skip;
+    }
+}
+
 public record TestUser(Guid Id, string Role)
 {
     public static TestUser Student() => new(Guid.NewGuid(), "student");

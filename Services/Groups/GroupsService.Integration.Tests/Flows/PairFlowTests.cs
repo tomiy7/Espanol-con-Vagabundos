@@ -13,7 +13,7 @@ public class PairFlowTests : ApiTestBase
     private async Task<(Guid enrollmentId, Guid invitationId, string token)> Invite(TestUser inviter, TestUser invitee)
     {
         var response = await Post(inviter, "/enrollments/invite-partner",
-            new { courseId = CourseId, inviteeUserId = invitee.Id });
+            new { courseId = CourseId, inviteeEmail = invitee.Email });
         await AssertStatus(HttpStatusCode.Created, response);
         var json = await Json(response);
         var invitationId = json.GetProperty("invitationId").GetGuid();
@@ -72,25 +72,26 @@ public class PairFlowTests : ApiTestBase
     }
 
     [IntegrationFact]
-    public async Task Invite_validates_self_invites_and_people_who_are_already_enrolled()
+    public async Task Invite_rejects_self_invites_and_does_not_reveal_who_is_already_enrolled()
     {
         var inviter = TestUser.Student();
-        var self = await Post(inviter, "/enrollments/invite-partner", new { courseId = CourseId, inviteeUserId = inviter.Id });
+        var self = await Post(inviter, "/enrollments/invite-partner", new { courseId = CourseId, inviteeEmail = inviter.Email });
         await AssertStatus(HttpStatusCode.BadRequest, self);
         Assert.Equal("INVALID_INVITATION", await ErrorCode(self));
 
-        // pozvani vec ima upis na kurs
+        // pozvani vec ima upis na kurs: pozivalac dobija isti odgovor kao za bilo koji mejl,
+        // a upis pada tek kad pozvani pokusa da prihvati
         var professor = TestUser.Professor();
         var invitee = TestUser.Student();
         await AddMember(professor, await CreateGroup(professor), invitee);
-        await AssertStatus(HttpStatusCode.BadRequest,
-            await Post(inviter, "/enrollments/invite-partner", new { courseId = CourseId, inviteeUserId = invitee.Id }));
+        var (_, _, token) = await Invite(inviter, invitee);
+        await AssertProblem(HttpStatusCode.BadRequest, "CANNOT_ACCEPT_INVITATION", await AcceptInvitation(invitee, token));
 
         // inicijator vec ima upis (Group tip) pa ne moze da pravi par
         var member = TestUser.Student();
         await AddMember(professor, await CreateGroup(professor, hour: 9), member);
         await AssertStatus(HttpStatusCode.BadRequest,
-            await Post(member, "/enrollments/invite-partner", new { courseId = CourseId, inviteeUserId = Guid.NewGuid() }));
+            await Post(member, "/enrollments/invite-partner", new { courseId = CourseId, inviteeEmail = TestUser.Student().Email }));
     }
 
     // ---------- prihvatanje ----------
@@ -228,7 +229,7 @@ public class PairFlowTests : ApiTestBase
         await AssertStatus(HttpStatusCode.NoContent, await DeclineInvitation(invitee, second));
 
         var third = await Post(inviter, "/enrollments/invite-partner",
-            new { courseId = CourseId, inviteeUserId = invitee.Id });
+            new { courseId = CourseId, inviteeEmail = invitee.Email });
         await AssertStatus(HttpStatusCode.BadRequest, third);
         Assert.Contains("Maximum number of invitation attempts", await ErrorDetail(third));
 

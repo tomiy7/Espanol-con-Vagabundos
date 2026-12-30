@@ -45,6 +45,63 @@ public class IndividualFlowTests : ApiTestBase
     }
 
     [IntegrationFact]
+    public async Task Only_a_professor_can_be_chosen()
+    {
+        var student = TestUser.Student();
+        var notProfessor = TestUser.Student();
+        Factory.Users.NotProfessors.Add(notProfessor.Id);
+
+        var response = await Post(student, "/enrollments/individual", new { courseId = CourseId, professorId = notProfessor.Id });
+
+        await AssertProblem(HttpStatusCode.BadRequest, "INVALID_ENROLLMENT", response);
+        Assert.Empty((await MyEnrollments(student)).EnumerateArray());
+    }
+
+    [IntegrationFact]
+    public async Task Nothing_is_created_while_the_professor_cannot_be_checked()
+    {
+        var student = TestUser.Student();
+        Factory.Users.Unavailable = true;
+
+        var response = await Post(student, "/enrollments/individual", new { courseId = CourseId, professorId = Guid.NewGuid() });
+
+        await AssertProblem(HttpStatusCode.ServiceUnavailable, "USER_CHECK_UNAVAILABLE", response);
+        Assert.Equal(0, Factory.WithDb(db => db.Enrollments.Count() + db.Groups.Count()));
+
+        Factory.Users.Unavailable = false;
+        await Enroll(student, TestUser.Professor());
+    }
+
+    [IntegrationFact]
+    public async Task Professor_finds_requests_addressed_to_them_until_the_slot_is_assigned()
+    {
+        var chosen = TestUser.Professor();
+        var other = TestUser.Professor();
+        var (_, groupId) = await Enroll(TestUser.Student(), chosen);
+        var ownGroup = await CreateGroup(chosen, hour: 9);
+        var cancelledBy = TestUser.Student();
+        var (cancelled, _) = await Enroll(cancelledBy, chosen);
+        await Post(cancelledBy, $"/enrollments/{cancelled}/cancel");
+
+        async Task<List<System.Text.Json.JsonElement>> Of(TestUser professor) =>
+            (await Json(await Get(professor, $"/groups?professorId={professor.Id}"))).EnumerateArray().ToList();
+
+        var mine = await Of(chosen);
+        Assert.Equal(new[] { groupId, ownGroup }.Order(), mine.Select(g => g.GetProperty("id").GetGuid()).Order());
+        var request = mine.Single(g => g.GetProperty("id").GetGuid() == groupId);
+        Assert.Equal(chosen.Id, request.GetProperty("requestedProfessorId").GetGuid());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null,
+            mine.Single(g => g.GetProperty("id").GetGuid() == ownGroup).GetProperty("requestedProfessorId").ValueKind);
+        Assert.Equal(chosen.Id, (await GetGroup(chosen, groupId)).GetProperty("requestedProfessorId").GetGuid());
+        Assert.Empty(await Of(other));
+
+        // Termin preuzima drugi profesor: grupa je sada njegova.
+        await AssertStatus(HttpStatusCode.NoContent, await AssignSlot(chosen, groupId, other));
+        Assert.Equal(groupId, Assert.Single(await Of(other)).GetProperty("id").GetGuid());
+        Assert.Equal(ownGroup, Assert.Single(await Of(chosen)).GetProperty("id").GetGuid());
+    }
+
+    [IntegrationFact]
     public async Task Start_requires_the_slot_and_then_activates_access()
     {
         var student = TestUser.Student();

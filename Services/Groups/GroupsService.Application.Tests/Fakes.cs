@@ -37,6 +37,11 @@ public class FakeEnrollmentRepository : FakeRepo<Enrollment>, IEnrollmentReposit
     public Task<Enrollment?> GetNonCancelledAsync(Guid userId, Guid courseId) =>
         Task.FromResult(Items.FirstOrDefault(e =>
             e.UserId == userId && e.CourseId == courseId && e.Status != EnrollmentStatus.Cancelled));
+
+    public Task<Dictionary<Guid, Guid>> GetRequestedProfessorsAsync(
+        IReadOnlyCollection<Guid> groupIds, CancellationToken cancellationToken) =>
+        Task.FromResult(Items.Where(e => e.GroupId is { } g && groupIds.Contains(g) && e.ProfessorId is not null)
+            .ToDictionary(e => e.GroupId!.Value, e => e.ProfessorId!.Value));
 }
 
 public class FakeGroupRepository : FakeRepo<Group>, IGroupRepository
@@ -50,12 +55,37 @@ public class FakeGroupRepository : FakeRepo<Group>, IGroupRepository
         Task.FromResult(false);
 }
 
+public class FakeUserDirectory : IUserDirectory
+{
+    public Task<UserContact?> GetUserContactAsync(Guid userId, CancellationToken ct = default) =>
+        Task.FromResult<UserContact?>(null);
+
+    public Task<bool> IsProfessorAsync(Guid userId, CancellationToken ct) => Task.FromResult(true);
+}
+
 public class FakeInvitationRepository : FakeRepo<PartnerInvitation>, IPartnerInvitationRepository
 {
     public Task<PartnerInvitation?> GetByTokenAsync(string token) =>
         Task.FromResult(Items.FirstOrDefault(i => i.Token == token));
 
-    public Task<List<PartnerInvitation>> GetByInviterAndInviteeAsync(Guid inviterEnrollmentId, Guid inviteeUserId) =>
+    public Task<List<PartnerInvitation>> GetByInviterAndInviteeAsync(
+        Guid inviterEnrollmentId, string inviteeEmail, CancellationToken cancellationToken) =>
         Task.FromResult(Items.Where(i => i.InviterEnrollmentId == inviterEnrollmentId
-                                         && i.InviteeUserId == inviteeUserId).ToList());
+                                         && i.InviteeEmail == inviteeEmail).ToList());
+
+    public Task<int> CountByInviterSinceAsync(Guid inviterUserId, DateTime since, CancellationToken cancellationToken) =>
+        Task.FromResult(Items.Count(i => i.InviterUserId == inviterUserId && i.CreatedAt > since));
+
+    public Task<List<PartnerInvitation>> GetOpenForEmailAsync(string email, int limit, CancellationToken cancellationToken) =>
+        Task.FromResult(Items.Where(i => i.InviteeEmail == email).Take(limit).ToList());
+
+    // Zakljucavanje se testira nad pravom bazom (Integration.Tests).
+    public Task<IScheduleLockScope> LockInviterAsync(Guid inviterUserId, CancellationToken cancellationToken) =>
+        Task.FromResult<IScheduleLockScope>(new NoLock());
+
+    private sealed class NoLock : IScheduleLockScope
+    {
+        public Task CommitAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
 }

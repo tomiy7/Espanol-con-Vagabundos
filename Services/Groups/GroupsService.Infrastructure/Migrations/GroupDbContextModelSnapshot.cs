@@ -188,7 +188,12 @@ namespace GroupsService.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
 
-                    b.Property<Guid>("InviteeUserId")
+                    b.Property<string>("InviteeEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("invitee_email");
+
+                    b.Property<Guid?>("InviteeUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("invitee_user_id");
 
@@ -227,7 +232,7 @@ namespace GroupsService.Infrastructure.Migrations
                     b.HasIndex("Token")
                         .IsUnique();
 
-                    b.HasIndex("InviterEnrollmentId", "InviteeUserId");
+                    b.HasIndex("InviterEnrollmentId", "InviteeEmail");
 
                     b.ToTable("partner_invitations", (string)null);
                 });

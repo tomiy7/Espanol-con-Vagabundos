@@ -79,6 +79,52 @@ public class ExternalServiceClientTests
         Assert.True(timer.Elapsed < TimeSpan.FromSeconds(10), $"Took {timer.Elapsed.TotalSeconds:F1}s.");
     }
 
+    private static AuthServiceUserDirectory Users(HttpClient client, string baseUrl = BaseUrl) => new(
+        client, Options.Create(new AuthServiceOptions { BaseUrl = baseUrl }), NullLogger<AuthServiceUserDirectory>.Instance);
+
+    // Izbor profesora se ne sme prihvatiti bez provere, pa ovde kvar NIJE "nema podataka".
+    // Samo 404 (korisnik ne postoji) je odgovor "nije profesor".
+    [Theory]
+    [MemberData(nameof(Failures))]
+    public async Task Professor_check_reports_an_outage_instead_of_guessing(string failure)
+    {
+        var directory = Users(Client(failure), Url(failure));
+
+        if (failure == "404")
+            Assert.False(await directory.IsProfessorAsync(Guid.NewGuid(), default));
+        else
+            await Assert.ThrowsAsync<UserDirectoryUnavailableException>(() => directory.IsProfessorAsync(Guid.NewGuid(), default));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task Professor_check_with_a_wrong_service_key_is_an_outage(HttpStatusCode status)
+    {
+        var directory = Users(new HttpClient(new StubHandler((_, _) => Task.FromResult(Respond(status, "")))));
+        await Assert.ThrowsAsync<UserDirectoryUnavailableException>(() => directory.IsProfessorAsync(Guid.NewGuid(), default));
+    }
+
+    [Fact]
+    public async Task Professor_check_without_a_configured_address_is_an_outage()
+    {
+        await Assert.ThrowsAsync<UserDirectoryUnavailableException>(
+            () => Users(new HttpClient(), "").IsProfessorAsync(Guid.NewGuid(), default));
+    }
+
+    [Theory]
+    [InlineData("professor", true)]
+    [InlineData("admin", false)]
+    [InlineData("student", false)]
+    public async Task Professor_check_reads_the_role(string role, bool expected)
+    {
+        var userId = Guid.NewGuid();
+        var directory = Users(new HttpClient(new StubHandler((_, _) => Task.FromResult(Respond(HttpStatusCode.OK,
+            $$"""{"id":"{{userId}}","username":"ana","email":"ana@test.local","phone":"","firstName":"Ana","lastName":"Ivic","role":"{{role}}","createdAt":"2026-01-01T00:00:00Z"}""")))));
+
+        Assert.Equal(expected, await directory.IsProfessorAsync(userId, default));
+    }
+
     [Fact]
     public async Task User_lookup_calls_the_auth_admin_endpoint()
     {

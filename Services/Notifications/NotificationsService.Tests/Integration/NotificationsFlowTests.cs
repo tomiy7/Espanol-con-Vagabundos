@@ -28,15 +28,18 @@ public class NotificationsFlowTests : IAsyncLifetime
     public async Task Partner_invitation_mail_has_the_link_and_the_inviter()
     {
         var inviter = _factory.Users.Add("Marko");
-        var invitee = _factory.Users.Add("Ana");
         var course = _factory.Courses.Add("Španski A1");
+        // Pozvani nema nalog: Auth ga ne zna, a adresa dolazi iz dogadjaja.
+        var inviteeEmail = $"nova.osoba.{Guid.NewGuid():N}@test.local";
+        var invitationId = Guid.NewGuid();
 
-        await Publish(new PartnerInvited(Guid.NewGuid(), inviter.UserId, invitee.UserId, course, "tok-123",
+        await Publish(new PartnerInvited(invitationId, inviter.UserId, inviteeEmail, course, "tok-123",
             DateTime.UtcNow.AddDays(5)));
 
-        var mail = Assert.Single(await _factory.Mail.WaitForAsync(invitee.Email, 1));
+        var mail = Assert.Single(await _factory.Mail.WaitForAsync(inviteeEmail, 1));
         Assert.Equal("Poziv za učenje u paru", mail.Subject);
-        Assert.Contains("Zdravo Ana", mail.Text);
+        Assert.Contains("Zdravo,", mail.Text);
+        Assert.Contains("Ako nemaš nalog, registruj se ovim mejlom.", mail.Text);
         Assert.Contains("Marko", mail.Text);
         Assert.Contains("„Španski A1“", mail.Text);
         Assert.Contains("http://front.test/invitations/tok-123", mail.Text);
@@ -44,7 +47,42 @@ public class NotificationsFlowTests : IAsyncLifetime
 
         var record = Assert.Single(_factory.Sent());
         Assert.Equal(NotificationStatus.Sent, record.Status);
-        Assert.Equal(invitee.Email, record.Email);
+        Assert.Equal(inviteeEmail, record.Email);
+        Assert.Equal(invitationId, record.RecipientUserId);
+    }
+
+    [IntegrationFact]
+    public async Task Old_invitation_message_without_an_email_is_skipped_and_does_not_block_the_queue()
+    {
+        var inviter = _factory.Users.Add("Marko");
+        var next = _factory.Users.Add("Ana");
+        var course = _factory.Courses.Add("A1");
+
+        await Publish(
+            new PartnerInvited(Guid.NewGuid(), inviter.UserId, null, course, "tok-old", DateTime.UtcNow.AddDays(5)),
+            new EnrollmentCompleted(Guid.NewGuid(), next.UserId, course));
+
+        await _factory.Mail.WaitForAsync(next.Email, 1);
+        Assert.Equal(next.Email, Assert.Single(_factory.Sent()).Email);
+    }
+
+    [IntegrationTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Moved_member_gets_the_new_schedule_and_the_first_lesson_only_when_it_is_known(bool confirmed)
+    {
+        var student = _factory.Users.Add("Ana");
+        var course = _factory.Courses.Add("Španski A1");
+        DateTime? firstLesson = confirmed ? new DateTime(2027, 1, 11, 17, 0, 0, DateTimeKind.Utc) : null;
+
+        await Publish(new MemberMoved(Guid.NewGuid(), student.UserId, course, Guid.NewGuid(), Guid.NewGuid(), "Full", firstLesson,
+            [new GroupSlotInfo(DayOfWeek.Tuesday, new TimeOnly(19, 30))]));
+
+        var mail = Assert.Single(await _factory.Mail.WaitForAsync(student.Email, 1));
+        Assert.Equal("Premešten/a si u drugu grupu", mail.Subject);
+        Assert.Contains("„Španski A1“", mail.Text);
+        Assert.Contains("utorak u 19:30", mail.Text);
+        Assert.Equal(confirmed, mail.Text.Contains("Prvi čas: 11. 1. 2027. u 18:00"));
     }
 
     [IntegrationFact]

@@ -34,12 +34,13 @@ public sealed class SerbianEmailTemplates : IEmailTemplates
         return $"{Date(utc)} u {local:HH\\:mm}";
     }
 
-    public EmailMessage PartnerInvited(string? inviteeName, string? inviterName, string? course, string link, DateTime expiresAtUtc)
+    public EmailMessage PartnerInvited(string? inviterName, string? course, string link, DateTime expiresAtUtc)
     {
         var who = string.IsNullOrWhiteSpace(inviterName) ? "Jedan polaznik" : inviterName;
-        return Mail(inviteeName)
+        return Mail(null)
             .Paragraph($"{who} te poziva da zajedno pohađate {Course(course)} u paru.")
             .Paragraph($"Poziv važi do {DateTimeText(expiresAtUtc)}. Ako ne želiš da se upišeš, poziv možeš da odbiješ na istoj stranici.")
+            .Paragraph("Ako nemaš nalog, registruj se ovim mejlom.")
             .Button("Pogledaj poziv", link)
             .Build("Poziv za učenje u paru");
     }
@@ -83,16 +84,18 @@ public sealed class SerbianEmailTemplates : IEmailTemplates
 
     public EmailMessage ReturnedToSearching(string? name, string? course) =>
         Mail(name)
-            .Paragraph($"Jedan polaznik je odustao, pa tvoja grupa za {Course(course)} više nije popunjena.")
+            .Paragraph($"Tvoja grupa za {Course(course)} više nije popunjena.")
             .Paragraph("Tvoje mesto je sačuvano. Javićemo ti čim se grupa ponovo popuni.")
             .Build("Grupa čeka novog člana");
+
+    private static string ScheduleText(IReadOnlyList<WeeklySlot> schedule) =>
+        string.Join("\n", schedule.Select(s => $"• {Days[(int)s.Day]} u {s.Time:HH\\:mm}"));
 
     public EmailMessage GroupStarted(string? name, string? course, IReadOnlyList<WeeklySlot> schedule, DateTime unlockStartsAtUtc)
     {
         var mail = Mail(name).Paragraph($"Počinje {Course(course)}!");
         if (schedule.Count > 0)
-            mail.Paragraph("Raspored časova:\n" + string.Join("\n",
-                schedule.Select(s => $"• {Days[(int)s.Day]} u {s.Time:HH\\:mm}")));
+            mail.Paragraph("Raspored časova:\n" + ScheduleText(schedule));
         return mail
             .Paragraph($"Lekcije se otvaraju od {Date(unlockStartsAtUtc)}, tri nedeljno.")
             .Build("Kurs počinje");
@@ -116,6 +119,19 @@ public sealed class SerbianEmailTemplates : IEmailTemplates
             .Paragraph($"Novi termin: {DateTimeText(newAtUtc)} (umesto {DateTimeText(oldAtUtc)}).")
             .Paragraph("Ako novi termin ne odgovara, javi nam se odgovorom na ovaj mejl.")
             .Build("Prvi čas je pomeren");
+
+    public EmailMessage MemberMoved(string? name, string? course, IReadOnlyList<WeeklySlot> schedule, DateTime? firstLessonAtUtc)
+    {
+        var mail = Mail(name).Paragraph($"Premešten/a si u drugu grupu za {Course(course)}.");
+        if (schedule.Count > 0)
+            mail.Paragraph("Novi termini časova:\n" + ScheduleText(schedule));
+        mail.Paragraph(firstLessonAtUtc is { } at
+            ? $"Prvi čas: {DateTimeText(at)}"
+            : "Datum prvog časa javljamo čim bude poznat.");
+        return mail
+            .Paragraph("Ako ti novi termini ne odgovaraju, javi nam se odgovorom na ovaj mejl.")
+            .Build("Premešten/a si u drugu grupu");
+    }
 
     public EmailMessage EnrollmentFrozen(string? name, string? course) =>
         Mail(name)

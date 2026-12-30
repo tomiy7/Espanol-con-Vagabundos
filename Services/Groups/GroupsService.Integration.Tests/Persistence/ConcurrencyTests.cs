@@ -158,7 +158,7 @@ public class ConcurrencyTests : ApiTestBase
         var inviter = TestUser.Student();
         var invitee = TestUser.Student();
         var invite = await Post(inviter, "/enrollments/invite-partner",
-            new { courseId = CourseId, inviteeUserId = invitee.Id });
+            new { courseId = CourseId, inviteeEmail = invitee.Email });
         await AssertStatus(HttpStatusCode.Created, invite);
         var invitationId = (await Json(invite)).GetProperty("invitationId").GetGuid();
         var token = Factory.WithDb(db => db.PartnerInvitations.Single(i => i.Id == invitationId).Token);

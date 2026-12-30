@@ -31,6 +31,22 @@ public sealed class FirstLessonRescheduledConsumer(GroupEventHandlers handlers)
         handlers.Handle(new RescheduleGroupCommand(e.GroupId, e.CourseId, e.NewFirstLessonAt, e.OccurredAt), cancellationToken);
 }
 
+public sealed class MemberMovedConsumer(GroupEventHandlers handlers) : IIntegrationEventHandler<MemberMoved>
+{
+    public Task HandleAsync(MemberMoved e, CancellationToken cancellationToken) =>
+        handlers.Handle(new MoveMemberCommand(
+            e.FromGroupId, e.ToGroupId, e.CourseId, e.FirstLessonAt, e.OccurredAt,
+            GroupsMembers.ToConfirmed(new GroupMemberInfo(e.EnrollmentId, e.UserId) { PaymentPlan = e.PaymentPlan })),
+            cancellationToken);
+}
+
+public sealed class PaymentPlanChosenConsumer(GroupEventHandlers handlers) : IIntegrationEventHandler<PaymentPlanChosen>
+{
+    public Task HandleAsync(PaymentPlanChosen e, CancellationToken cancellationToken) =>
+        handlers.Handle(new ApplyPaymentChoiceCommand(e.EnrollmentId, GroupsMembers.ToConfirmed(
+            new GroupMemberInfo(e.EnrollmentId, e.UserId) { PaymentPlan = e.PaymentPlan }).Kind), cancellationToken);
+}
+
 public sealed class EnrollmentCancelledConsumer(GroupEventHandlers handlers) : IIntegrationEventHandler<EnrollmentCancelled>
 {
     public Task HandleAsync(EnrollmentCancelled e, CancellationToken cancellationToken) =>

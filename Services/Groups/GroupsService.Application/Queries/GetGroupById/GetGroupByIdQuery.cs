@@ -28,4 +28,5 @@ public record GroupDetailDto(
     DateTime? PlannedStartAt,
     DateTime? ConfirmedAt,
     List<SlotDto> Slots,
-    List<GroupMemberDto> Members);
+    List<GroupMemberDto> Members,
+    Guid? RequestedProfessorId = null);

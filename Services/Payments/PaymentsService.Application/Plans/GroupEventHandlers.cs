@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PaymentsService.Application.Interfaces;
+using PaymentsService.Domain.Enums;
 using PaymentsService.Domain.Plans;
 
 namespace PaymentsService.Application.Plans;
@@ -14,6 +15,12 @@ public sealed record RegisterConfirmedMembersCommand(
 
 public sealed record RescheduleGroupCommand(Guid GroupId, Guid CourseId, DateTime FirstLessonAt, DateTime OccurredAt);
 
+// FirstLessonAt je null dok nova grupa nije potvrdjena.
+public sealed record MoveMemberCommand(
+    Guid FromGroupId, Guid ToGroupId, Guid CourseId, DateTime? FirstLessonAt, DateTime OccurredAt, ConfirmedMember Member);
+
+public sealed record ApplyPaymentChoiceCommand(Guid EnrollmentId, PlanKind Kind);
+
 public sealed record CancelPlansCommand(Guid? EnrollmentId, Guid? GroupId, string Reason);
 
 // Obrada dogadjaja Groups-a. Ovde nema mreznih poziva: upisuju se samo cinjenice (datum
@@ -24,6 +31,7 @@ public sealed class GroupEventHandlers
     private readonly IPaymentPlanRepository _plans;
     private readonly IGroupScheduleRepository _schedules;
     private readonly IPlanPaymentQueries _payments;
+    private readonly IPaymentRepository _newPayments;
     private readonly IPlanIssuerSignal _issuer;
     private readonly ScheduleRules _rules;
     private readonly ILogger<GroupEventHandlers> _logger;
@@ -32,6 +40,7 @@ public sealed class GroupEventHandlers
         IPaymentPlanRepository plans,
         IGroupScheduleRepository schedules,
         IPlanPaymentQueries payments,
+        IPaymentRepository newPayments,
         IPlanIssuerSignal issuer,
         IOptions<ScheduleRules> rules,
         ILogger<GroupEventHandlers> logger)
@@ -39,12 +48,15 @@ public sealed class GroupEventHandlers
         _plans = plans;
         _schedules = schedules;
         _payments = payments;
+        _newPayments = newPayments;
         _issuer = issuer;
         _rules = rules.Value;
         _logger = logger;
     }
 
-    // GroupConfirmed i MemberJoinedConfirmedGroup. Ponovljena poruka ne pravi drugi plan.
+    // GroupConfirmed i MemberJoinedConfirmedGroup. Ponovljena poruka ne pravi drugi plan, a ni
+    // clan koji vec ima aktivan plan (premesten iz druge potvrdjene grupe) ne dobija jos jedan.
+    // Izbor placanja postojeceg plana se ovde ne dira: Groups ne zna ako je menjan u Payments-u.
     public async Task Handle(RegisterConfirmedMembersCommand command, CancellationToken cancellationToken)
     {
         await ApplySchedule(command.GroupId, command.CourseId, command.FirstLessonAt, command.OccurredAt, cancellationToken);
@@ -52,7 +64,8 @@ public sealed class GroupEventHandlers
         var created = 0;
         foreach (var member in command.Members)
         {
-            if (await _plans.GetAsync(member.EnrollmentId, command.GroupId, cancellationToken) is not null)
+            var plans = await _plans.GetByEnrollmentAsync(member.EnrollmentId, cancellationToken);
+            if (plans.Any(p => p.Status != PlanStatus.Cancelled || p.GroupId == command.GroupId))
                 continue;
 
             await _plans.AddAsync(PaymentPlan.Create(
@@ -76,6 +89,74 @@ public sealed class GroupEventHandlers
         await _plans.SaveChangesAsync();
     }
 
+    // MemberMoved: plan ide sa ucenikom. Redosled u odnosu na GroupConfirmed nove grupe nije
+    // bitan, a ponovljena poruka ne menja nista.
+    public async Task Handle(MoveMemberCommand command, CancellationToken cancellationToken)
+    {
+        var schedule = command.FirstLessonAt is { } firstLessonAt
+            ? await ApplySchedule(command.ToGroupId, command.CourseId, firstLessonAt, command.OccurredAt, cancellationToken)
+            : await _schedules.GetAsync(command.ToGroupId, cancellationToken);
+
+        var plans = await _plans.GetByEnrollmentAsync(command.Member.EnrollmentId, cancellationToken);
+        var plan = plans.FirstOrDefault(p => p.Status != PlanStatus.Cancelled);
+
+        if (plan is null)
+        {
+            // Dosao iz nepotvrdjene grupe, pa plan jos nije postojao. Otkazan upis se ne vraca.
+            if (plans.Count == 0 && command.FirstLessonAt is not null)
+                await _plans.AddAsync(PaymentPlan.Create(
+                    command.Member.EnrollmentId, command.ToGroupId, command.Member.UserId, command.CourseId,
+                    OpenGroupType, command.Member.Kind, DateTime.UtcNow));
+        }
+        else if (plan.GroupId == command.FromGroupId || plan.GroupId == command.ToGroupId)
+        {
+            plan.MoveToGroup(command.ToGroupId);
+
+            // Nova grupa jos nema datum: rokovi ostaju dok se ne potvrdi (vidi ApplySchedule).
+            if (schedule is not null)
+                plan.Reschedule(await _payments.GetByPlanAsync(plan.Id, cancellationToken), schedule.FirstLessonAt, _rules);
+        }
+        else
+        {
+            _logger.LogWarning("Plan {PlanId} is in group {GroupId}, move from {FromGroupId} to {ToGroupId} was ignored",
+                plan.Id, plan.GroupId, command.FromGroupId, command.ToGroupId);
+        }
+
+        await _plans.SaveChangesAsync();
+        _issuer.Notify();
+    }
+
+    // Clan se premesta samo izmedju otvorenih grupa (Groups: tip Group).
+    private const string OpenGroupType = "Group";
+
+    // PaymentPlanChosen: izbor iz Groups-a dok grupa nije potvrdjena. Plan tada postoji samo
+    // ako je ucenik premesten iz potvrdjene grupe; inace izbor stize uz GroupConfirmed.
+    public async Task Handle(ApplyPaymentChoiceCommand command, CancellationToken cancellationToken)
+    {
+        var plan = (await _plans.GetByEnrollmentAsync(command.EnrollmentId, cancellationToken))
+            .FirstOrDefault(p => p.Status != PlanStatus.Cancelled);
+        if (plan is null || plan.Kind == command.Kind)
+            return;
+
+        var payments = await _payments.GetByPlanAsync(plan.Id, cancellationToken);
+        if (payments.Any(p => p.Status == PaymentStatus.Completed) || payments.Count >= _rules.MaxPaymentsPerPlan)
+        {
+            _logger.LogInformation("Plan {PlanId} keeps {Kind}: it is partly paid or was changed too many times", plan.Id, plan.Kind);
+            return;
+        }
+
+        // Nova grupa jos nema datum: do njene potvrde vazi rok dosadasnje uplatnice.
+        var firstLessonAt = (await _schedules.GetAsync(plan.GroupId, cancellationToken))?.FirstLessonAt
+            ?? payments.FirstOrDefault(p => p.Status == PaymentStatus.Pending && p.InstallmentNumber == 1)
+                ?.DueAt?.AddDays(_rules.DaysBeforeFirstLesson)
+            ?? DateTime.UtcNow;
+
+        foreach (var payment in plan.ChangeKind(command.Kind, payments, firstLessonAt, _rules, DateTime.UtcNow))
+            await _newPayments.AddAsync(payment);
+
+        await _plans.SaveChangesAsync();
+    }
+
     // EnrollmentCancelled (po upisu) i GroupDissolved (po grupi).
     public async Task Handle(CancelPlansCommand command, CancellationToken cancellationToken)
     {
@@ -95,7 +176,9 @@ public sealed class GroupEventHandlers
     }
 
     // Datum prvog casa se cuva po grupi; stariji dogadjaj ne moze da vrati stari datum.
-    private async Task ApplySchedule(
+    // Rokovi se racunaju ponovo i kad grupa prvi put dobije datum, jer u njoj moze da bude
+    // premestenih planova koji jos imaju rokove po staroj grupi.
+    private async Task<GroupSchedule> ApplySchedule(
         Guid groupId, Guid courseId, DateTime firstLessonAt, DateTime occurredAt, CancellationToken cancellationToken)
     {
         var firstLesson = AsUtc(firstLessonAt);
@@ -104,15 +187,18 @@ public sealed class GroupEventHandlers
         var schedule = await _schedules.GetAsync(groupId, cancellationToken);
         if (schedule is null)
         {
-            await _schedules.AddAsync(GroupSchedule.Create(groupId, courseId, firstLesson, asOf), cancellationToken);
-            return;
+            schedule = GroupSchedule.Create(groupId, courseId, firstLesson, asOf);
+            await _schedules.AddAsync(schedule, cancellationToken);
         }
-
-        if (!schedule.Apply(firstLesson, asOf))
-            return;
+        else if (!schedule.Apply(firstLesson, asOf))
+        {
+            return schedule;
+        }
 
         foreach (var plan in await _plans.GetByGroupAsync(groupId, cancellationToken))
             plan.Reschedule(await _payments.GetByPlanAsync(plan.Id, cancellationToken), schedule.FirstLessonAt, _rules);
+
+        return schedule;
     }
 
     private static DateTime AsUtc(DateTime value) =>

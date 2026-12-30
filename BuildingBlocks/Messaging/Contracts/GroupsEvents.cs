@@ -60,9 +60,10 @@ public sealed record EnrollmentUnfrozen(Guid EnrollmentId, Guid UserId, Guid Cou
 public sealed record EnrollmentReturnedToSearching(Guid EnrollmentId, Guid UserId, Guid CourseId) : IntegrationEvent;
 
 // Poziv za ucenje u paru. Token je jednokratan kljuc iz linka u mejlu - poruka zato
-// ide samo kroz interni broker i ne loguje se.
+// ide samo kroz interni broker i ne loguje se. Pozvani mozda nema nalog, pa se zna samo
+// mejl; poruke nastale pre ove izmene ga nemaju (InviteeEmail je tada null).
 public sealed record PartnerInvited(
-    Guid InvitationId, Guid InviterUserId, Guid InviteeUserId, Guid CourseId, string Token, DateTime ExpiresAt)
+    Guid InvitationId, Guid InviterUserId, string? InviteeEmail, Guid CourseId, string Token, DateTime ExpiresAt)
     : IntegrationEvent;
 
 public sealed record InvitationAccepted(
@@ -81,6 +82,18 @@ public sealed record GroupConfirmed(
 public sealed record MemberJoinedConfirmedGroup(
     Guid GroupId, Guid CourseId, string GroupType, DateTime FirstLessonAt,
     GroupMemberInfo Member) : IntegrationEvent;
+
+// Osoblje je premestilo clana u drugu grupu istog kursa (upis je ostao isti). Payments seli
+// njegov plan placanja, a ucenik dobija mejl sa novim terminima.
+// FirstLessonAt: samo kad je nova grupa potvrdjena, inace null.
+public sealed record MemberMoved(
+    Guid EnrollmentId, Guid UserId, Guid CourseId, Guid FromGroupId, Guid ToGroupId, string PaymentPlan,
+    DateTime? FirstLessonAt, IReadOnlyList<GroupSlotInfo> Slots) : IntegrationEvent;
+
+// Ucenik ili osoblje je izabralo nacin placanja (Full, Installments) dok grupa nije potvrdjena.
+// Bitno za ucenika premestenog iz potvrdjene grupe: on vec ima plan placanja u Payments-u.
+public sealed record PaymentPlanChosen(
+    Guid GroupId, Guid EnrollmentId, Guid UserId, string PaymentPlan) : IntegrationEvent;
 
 // Planirani datum prvog casa je pomeren (rokovi neplacenih rata se pomeraju, ucenici dobijaju mejl).
 public sealed record FirstLessonRescheduled(

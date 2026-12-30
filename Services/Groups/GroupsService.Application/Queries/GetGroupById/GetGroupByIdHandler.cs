@@ -52,6 +52,7 @@ public class GetGroupByIdHandler
                 .OrderBy(s => s.SlotIndex)
                 .Select(s => new SlotDto(s.SlotIndex, s.DayOfWeek, s.Time, s.ProfessorId))
                 .ToList(),
-            Members: members);
+            Members: members,
+            RequestedProfessorId: enrollments.Select(e => e.ProfessorId).FirstOrDefault(id => id.HasValue));
     }
 }

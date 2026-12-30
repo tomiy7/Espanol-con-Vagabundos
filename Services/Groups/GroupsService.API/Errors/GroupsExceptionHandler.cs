@@ -1,3 +1,4 @@
+using GroupsService.Application.Interfaces;
 using GroupsService.Domain.Exceptions;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
@@ -11,6 +12,7 @@ namespace GroupsService.API.Errors;
 //   ConcurrencyConflictException -> 409 (neko je u medjuvremenu promenio podatke)
 //   GroupsDomainException        -> 400 (poslovno pravilo; kod iz [ErrorCode] akcije)
 //   UnauthorizedAccessException  -> 401 (token bez ispravnog korisnika)
+//   UserDirectoryUnavailable     -> 503 (Auth ne odgovara, a bez provere se ne upisuje)
 //   sve ostalo                   -> 500 bez detalja (detalji samo u logu)
 public sealed class GroupsExceptionHandler : IExceptionHandler
 {
@@ -34,11 +36,16 @@ public sealed class GroupsExceptionHandler : IExceptionHandler
             ConcurrencyConflictException e => (StatusCodes.Status409Conflict, actionCode ?? ErrorCodes.Conflict, e.Message),
             GroupsDomainException e => (StatusCodes.Status400BadRequest, actionCode ?? ErrorCodes.BusinessRule, e.Message),
             UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, ErrorCodes.Unauthorized, "Authentication is required."),
+            UserDirectoryUnavailableException => (StatusCodes.Status503ServiceUnavailable, ErrorCodes.UserCheckUnavailable,
+                "The user service is not available. Please try again later."),
             _ => (StatusCodes.Status500InternalServerError, ErrorCodes.Internal, "An unexpected error occurred.")
         };
 
         if (status == StatusCodes.Status500InternalServerError)
             _logger.LogError(exception, "Unhandled exception for {Method} {Path}",
+                httpContext.Request.Method, httpContext.Request.Path);
+        else if (status == StatusCodes.Status503ServiceUnavailable)
+            _logger.LogError(exception, "Request {Method} {Path} could not be checked in Auth",
                 httpContext.Request.Method, httpContext.Request.Path);
         else
             _logger.LogWarning("Request {Method} {Path} rejected with {Status} {Code}: {Message}",

@@ -33,7 +33,11 @@ public class GroupRepository : RepositoryBase<Group>, IGroupRepository
         if (courseId.HasValue) query = query.Where(g => g.CourseId == courseId.Value);
         if (status.HasValue) query = query.Where(g => g.Status == status.Value);
         if (type.HasValue) query = query.Where(g => g.Type == type.Value);
-        if (professorId.HasValue) query = query.Where(g => g.Slots.Any(s => s.ProfessorId == professorId.Value));
+        if (professorId.HasValue)
+            query = query.Where(g => g.Slots.Any(s => s.ProfessorId == professorId.Value)
+                || (g.Type == GroupType.Individual && g.Slots.All(s => s.ProfessorId == null)
+                    && _db.Enrollments.Any(e => e.GroupId == g.Id && e.ProfessorId == professorId.Value
+                        && e.Status != EnrollmentStatus.Cancelled)));
 
         var groups = await query.ToListAsync();
         return groups.OrderByDescending(g => g.CreatedAt).ToList();

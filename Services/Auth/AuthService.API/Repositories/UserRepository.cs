@@ -42,6 +42,26 @@ public class UserRepository : IUserRepository
     public async Task<List<User>> GetAllUsersAsync() =>
         await _dbContext.Users.ToListAsync();
 
+    public async Task<List<User>> GetProfessorsAsync(CancellationToken cancellationToken) =>
+        await _dbContext.Users.AsNoTracking()
+            .Where(u => u.Role == Roles.Professor)
+            .OrderBy(u => u.FirstName).ThenBy(u => u.LastName).ThenBy(u => u.Id)
+            .ToListAsync(cancellationToken);
+
+    public async Task<List<User>> SearchStudentsAsync(string text, int limit, CancellationToken cancellationToken)
+    {
+        // % i _ su u LIKE-u dzokeri; ovde se traze kao obicni znakovi.
+        var pattern = "%" + text.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_") + "%";
+        return await _dbContext.Users.AsNoTracking()
+            .Where(u => u.Role == Roles.Student
+                        && (EF.Functions.ILike(u.FirstName + " " + u.LastName, pattern, @"\")
+                            || EF.Functions.ILike(u.Username, pattern, @"\")
+                            || EF.Functions.ILike(u.Email, pattern, @"\")))
+            .OrderBy(u => u.FirstName).ThenBy(u => u.LastName).ThenBy(u => u.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<bool> EmailExistsAsync(string email)
     {
         var normalized = User.NormalizeEmail(email);

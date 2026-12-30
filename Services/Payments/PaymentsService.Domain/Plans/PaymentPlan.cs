@@ -7,7 +7,8 @@ namespace PaymentsService.Domain.Plans;
 
 // Placanje kursa jednog upisa u jednoj grupi: odjednom ili u ratama. Nastaje kad je grupa
 // potvrdjena (dogadjaj iz Groups-a), a uplate (rate) se izdaju kad je poznata cena.
-// Kljuc je (upis, grupa): posle rasformiranog para isti upis moze u novi par i dobija novi plan.
+// Upis ima najvise jedan aktivan plan. Kljuc je (upis, grupa): posle rasformiranog para isti
+// upis moze u novi par i dobija novi plan, a premesten ucenik nosi isti plan u novu grupu.
 // Uplate su posebni redovi (Payment), pa ih metode primaju kao listu.
 public class PaymentPlan : AggregateRoot
 {
@@ -124,6 +125,19 @@ public class PaymentPlan : AggregateRoot
             payment.Cancel();
 
         return CreatePayments(firstLessonAt, rules, now);
+    }
+
+    // Ucenik je premesten u drugu grupu istog kursa. Iznos, uplate i poziv na broj ostaju isti;
+    // rokove posle toga racuna Reschedule po datumu nove grupe.
+    public void MoveToGroup(Guid groupId)
+    {
+        if (groupId == Guid.Empty)
+            throw new PaymentsDomainException("Group is required.");
+
+        if (Status == PlanStatus.Cancelled)
+            throw new PaymentsDomainException("Plan is cancelled.");
+
+        GroupId = groupId;
     }
 
     // Datum prvog casa je pomeren: rokovi neplacenih uplata se racunaju ponovo

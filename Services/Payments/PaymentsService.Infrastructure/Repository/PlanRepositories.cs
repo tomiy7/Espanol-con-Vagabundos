@@ -14,9 +14,6 @@ public class PaymentPlanRepository : RepositoryBase<PaymentPlan>, IPaymentPlanRe
         _db = dbContext;
     }
 
-    public Task<PaymentPlan?> GetAsync(Guid enrollmentId, Guid groupId, CancellationToken cancellationToken) =>
-        _db.PaymentPlans.FirstOrDefaultAsync(p => p.EnrollmentId == enrollmentId && p.GroupId == groupId, cancellationToken);
-
     public Task<List<PaymentPlan>> GetByGroupAsync(Guid groupId, CancellationToken cancellationToken) =>
         _db.PaymentPlans.Where(p => p.GroupId == groupId).ToListAsync(cancellationToken);
 
