@@ -2,6 +2,7 @@
 using Messaging.Contracts;
 using Microsoft.Extensions.Options;
 using NotificationsService.API.Options;
+using NotificationsService.API.Payments;
 using NotificationsService.API.Recipients;
 using NotificationsService.API.Sending;
 using NotificationsService.API.Templates;
@@ -14,12 +15,13 @@ public sealed class NotificationContext
 {
     public NotificationContext(
         Notifier notifier, IEmailTemplates templates, IUserDirectory users, ICourseDirectory courses,
-        IOptions<NotificationsOptions> options)
+        IPaymentSlipClient slips, IOptions<NotificationsOptions> options)
     {
         Notifier = notifier;
         Templates = templates;
         Users = users;
         Courses = courses;
+        Slips = slips;
         Options = options.Value;
     }
 
@@ -27,6 +29,7 @@ public sealed class NotificationContext
     public IEmailTemplates Templates { get; }
     public IUserDirectory Users { get; }
     public ICourseDirectory Courses { get; }
+    public IPaymentSlipClient Slips { get; }
     public NotificationsOptions Options { get; }
 
     public Task<string?> CourseAsync(Guid courseId, CancellationToken ct) => Courses.GetCourseNameAsync(courseId, ct);
@@ -37,6 +40,20 @@ public sealed class NotificationContext
     public Task SendAsync(IntegrationEvent e, Guid userId, string template, Func<UserContact, EmailMessage> compose,
         CancellationToken ct, UserContact? knownContact = null) =>
         Notifier.NotifyAsync(e, userId, template, compose, ct, knownContact);
+
+    // Mejl sa uplatnicom u prilogu. Ako uplata vise nije na cekanju, mejl se preskace.
+    public Task SendWithSlipAsync(IntegrationEvent e, Guid userId, Guid paymentId, string template,
+        Func<UserContact, PaymentSlipInfo, EmailMessage> compose, CancellationToken ct) =>
+        Notifier.NotifyAsync(e, userId, template, async (to, token) =>
+        {
+            if (await Slips.GetAsync(paymentId, to.FullName, token) is not { } slip)
+                return null;
+
+            return compose(to, slip.Info) with
+            {
+                Attachment = new EmailAttachment($"uplatnica-{slip.Info.ReferenceNumber}.pdf", "application/pdf", slip.Pdf)
+            };
+        }, ct);
 }
 
 // ---------- pozivnica za par ----------
@@ -195,6 +212,28 @@ public sealed class MemberMovedHandler(NotificationContext ctx) : IIntegrationEv
         var schedule = e.Slots.Select(s => new WeeklySlot(s.DayOfWeek, s.Time)).ToList();
         await ctx.SendAsync(e, e.UserId, "member-moved",
             to => ctx.Templates.MemberMoved(to.FullName, course, schedule, e.FirstLessonAt), ct);
+    }
+}
+
+// ---------- uplate ----------
+
+public sealed class PaymentSlipReadyHandler(NotificationContext ctx) : IIntegrationEventHandler<PaymentSlipReady>
+{
+    public async Task HandleAsync(PaymentSlipReady e, CancellationToken ct)
+    {
+        var course = await ctx.CourseAsync(e.CourseId, ct);
+        await ctx.SendWithSlipAsync(e, e.UserId, e.PaymentId, "payment-slip",
+            (to, slip) => ctx.Templates.PaymentSlip(to.FullName, course, slip, e.Replaces, ctx.Options.FrontendBaseUrl), ct);
+    }
+}
+
+public sealed class PaymentOverdueHandler(NotificationContext ctx) : IIntegrationEventHandler<PaymentOverdue>
+{
+    public async Task HandleAsync(PaymentOverdue e, CancellationToken ct)
+    {
+        var course = await ctx.CourseAsync(e.CourseId, ct);
+        await ctx.SendWithSlipAsync(e, e.UserId, e.PaymentId, "payment-reminder",
+            (to, slip) => ctx.Templates.PaymentReminder(to.FullName, course, slip, ctx.Options.FrontendBaseUrl), ct);
     }
 }
 

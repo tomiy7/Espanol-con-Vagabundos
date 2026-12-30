@@ -133,6 +133,47 @@ public sealed class SerbianEmailTemplates : IEmailTemplates
             .Build("Premešten/a si u drugu grupu");
     }
 
+    public EmailMessage PaymentSlip(string? name, string? course, PaymentSlipInfo slip, bool replaces, string link)
+    {
+        var mail = Mail(name).Paragraph(replaces
+            ? $"U prilogu je nova uplatnica za {Course(course)}. Stara uplatnica više ne važi, pa je ne koristi."
+            : $"U prilogu je uplatnica za {Course(course)}.");
+        return mail
+            .Paragraph(SlipText(slip))
+            .Paragraph("Najlakše je da u aplikaciji svoje banke skeniraš QR kod sa uplatnice. Ako podatke unosiš ručno, obavezno upiši poziv na broj.")
+            .Button("Otvori sajt", link)
+            .Build(replaces ? "Nova uplatnica za kurs" : "Uplatnica za kurs");
+    }
+
+    public EmailMessage PaymentReminder(string? name, string? course, PaymentSlipInfo slip, string link) =>
+        Mail(name)
+            .Paragraph($"Rok za uplatu za {Course(course)} je prošao, a uplata još nije evidentirana.")
+            .Paragraph("Ako si već platio/la, zanemari ovaj mejl. Evidentiranje uplate može da potraje par dana.")
+            .Paragraph(SlipText(slip))
+            .Paragraph("Uplatnica je u prilogu. Ako ti treba dogovor oko roka, javi nam se odgovorom na ovaj mejl.")
+            .Button("Otvori sajt", link)
+            .Build("Podsetnik za uplatu");
+
+    private string SlipText(PaymentSlipInfo slip)
+    {
+        var lines = new List<string> { $"Iznos: {slip.Amount.ToString("N0", Serbian)} {slip.Currency}" };
+        if (slip.DueAtUtc is { } due)
+            lines.Add($"Rok: {Date(due)}");
+        lines.Add($"Primalac: {slip.ReceiverName}");
+        lines.Add($"Račun: {Account(slip.ReceiverAccount)}");
+        lines.Add($"Model i poziv na broj: {slip.Model} {slip.ReferenceNumber}");
+        lines.Add($"Svrha: {slip.Purpose}");
+        return string.Join("\n", lines);
+    }
+
+    // Tacka za hiljade, bez oslanjanja na jezicke podatke sistema (kontejner ih ne mora imati).
+    private static readonly System.Globalization.NumberFormatInfo Serbian =
+        new() { NumberGroupSeparator = ".", NumberDecimalSeparator = "," };
+
+    // 18 cifara -> 260-0056010016113-79, kako se racun pise na uplatnici.
+    private static string Account(string account) =>
+        account.Length == 18 ? $"{account[..3]}-{account[3..16]}-{account[16..]}" : account;
+
     public EmailMessage EnrollmentFrozen(string? name, string? course) =>
         Mail(name)
             .Paragraph($"Tvoj upis za {Course(course)} je zamrznut. Mesto ti je sačuvano, a vreme za lekcije stoji dok je upis zamrznut.")

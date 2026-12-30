@@ -30,6 +30,10 @@ public class SerbianEmailTemplatesTests
             data.Add("dissolved Group" + suffix, Templates.GroupDissolved(name, course, "Group"));
             data.Add("rescheduled" + suffix, Templates.FirstLessonRescheduled(name, course, at, at.AddDays(7)));
             data.Add("moved" + suffix, Templates.MemberMoved(name, course, slots, name is null ? null : at));
+            var slip = new PaymentSlipInfo(8000, "RSD", name is null ? null : at, "Škola", "260005601001611379", "97", "11261230123456789", "Kurs španskog jezika");
+            data.Add("slip" + suffix, Templates.PaymentSlip(name, course, slip, replaces: false, "http://front"));
+            data.Add("new slip" + suffix, Templates.PaymentSlip(name, course, slip, replaces: true, "http://front"));
+            data.Add("reminder" + suffix, Templates.PaymentReminder(name, course, slip, "http://front"));
             data.Add("frozen" + suffix, Templates.EnrollmentFrozen(name, course));
             data.Add("unfrozen" + suffix, Templates.EnrollmentUnfrozen(name, course));
             data.Add("cancelled" + suffix, Templates.EnrollmentCancelled(name, course));
