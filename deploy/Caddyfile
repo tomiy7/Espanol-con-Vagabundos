@@ -1,0 +1,61 @@
+# Jedan domen: sajt i svi servisi iza /api, Directus na svom poddomenu. HTTPS sertifikate
+# Caddy uzima i obnavlja sam. Adrese dolaze iz deploy/.env.prod.
+{
+	email {$ACME_EMAIL}
+}
+
+(headers) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+{$SITE_ADDRESS} {
+	import headers
+
+	# Najveci zahtev ka API-ju je mali JSON; sprecava slanje ogromnih tela.
+	@api path /api/*
+	request_body @api {
+		max_size 1MB
+	}
+
+	# Samo javne rute servisa. /internal, /swagger i /health se namerno ne prosledjuju, a sve
+	# ostalo (i /api/contact, koji je deo fronta) ide na sajt.
+	@auth path /api/auth /api/auth/*
+	handle @auth {
+		uri strip_prefix /api
+		reverse_proxy auth.api:8080
+	}
+
+	@courses path /api/courses /api/courses/*
+	handle @courses {
+		uri strip_prefix /api
+		reverse_proxy courses.api:8080
+	}
+
+	@groups path /api/groups /api/groups/* /api/enrollments /api/enrollments/* /api/invitations /api/invitations/* /api/audit
+	handle @groups {
+		uri strip_prefix /api
+		reverse_proxy groups.api:8080
+	}
+
+	@payments path /api/payments /api/payments/*
+	handle @payments {
+		uri strip_prefix /api
+		reverse_proxy payments.api:8080
+	}
+
+	handle {
+		reverse_proxy {$FRONTEND_UPSTREAM}
+	}
+}
+
+# Directus: administracija sadrzaja (prijava u Directus-u) i slike za sajt.
+{$CMS_ADDRESS} {
+	import headers
+	reverse_proxy directus:8055
+}

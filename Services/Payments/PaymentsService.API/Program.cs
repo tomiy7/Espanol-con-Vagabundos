@@ -156,6 +156,14 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
+// Produkcija: migracije su poseban korak pre pokretanja servisa (docker-compose.prod.yml).
+if (args is ["migrate"])
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<PaymentDbContext>().Database.MigrateAsync();
+    return;
+}
+
 // Migracije se same primenjuju samo u Development-u (u produkciji je to poseban korak).
 if (app.Environment.IsDevelopment())
 {
