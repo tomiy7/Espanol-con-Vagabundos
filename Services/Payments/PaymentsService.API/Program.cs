@@ -6,21 +6,26 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
-using PaymentsService.API.Controllers;
+using PaymentsService.API.Documents;
 using PaymentsService.API.Errors;
+using PaymentsService.API.Security;
 using PaymentsService.Application.Commands;
 using PaymentsService.Application.Interfaces;
 using PaymentsService.Application.Plans;
+using PaymentsService.Application.Queries.GetOverduePayments;
 using PaymentsService.Application.Queries.GetPaymentsByCourse;
 using PaymentsService.Application.Queries.GetPendingPayments;
 using PaymentsService.Domain.Plans;
 using PaymentsService.Infrastructure.Data;
 using PaymentsService.Infrastructure.Documents;
 using PaymentsService.Infrastructure.Issuing;
+using PaymentsService.Infrastructure.Mails;
 using PaymentsService.Infrastructure.Messaging;
+using PaymentsService.Infrastructure.Outbox;
 using PaymentsService.Infrastructure.Pricing;
 using PaymentsService.Infrastructure.Qr;
 using PaymentsService.Infrastructure.Repository;
+using PaymentsService.Infrastructure.Users;
 using QuestPDF.Infrastructure;
 
 QuestPDF.Settings.License = LicenseType.Community;
@@ -61,6 +66,12 @@ builder.Services.Configure<CoursesServiceOptions>(builder.Configuration.GetSecti
 builder.Services.AddOptions<PaymentReceiverOptions>().Bind(builder.Configuration.GetSection(PaymentReceiverOptions.SectionName))
     .Validate(o => o.IsValid(), "Payments:Receiver:Account is not a valid 18-digit account (control digits do not match).")
     .ValidateOnStart();
+builder.Services.AddOptions<PaymentMailOptions>().Bind(builder.Configuration.GetSection(PaymentMailOptions.SectionName))
+    .Validate(o => o.IsValid(), "Payments:Mails values must not be negative.").ValidateOnStart();
+builder.Services.AddOptions<ServiceAuthOptions>().Bind(builder.Configuration.GetSection(ServiceAuthOptions.SectionName))
+    .Validate(o => o.IsValid(), $"ServiceAuth:ApiKey must be at least {ServiceAuthOptions.MinKeyLength} characters long.")
+    .ValidateOnStart();
+builder.Services.Configure<AuthServiceOptions>(builder.Configuration.GetSection(AuthServiceOptions.SectionName));
 
 // Infrastructure
 builder.Services.AddScoped<PaymentRepository>();
@@ -68,6 +79,11 @@ builder.Services.AddScoped<IPaymentRepository>(sp => sp.GetRequiredService<Payme
 builder.Services.AddScoped<IPlanPaymentQueries>(sp => sp.GetRequiredService<PaymentRepository>());
 builder.Services.AddScoped<IPaymentPlanRepository, PaymentPlanRepository>();
 builder.Services.AddScoped<IGroupScheduleRepository, GroupScheduleRepository>();
+builder.Services.AddScoped<IAuditTrail, AuditTrail>();
+builder.Services.AddScoped<IPaymentMailQueue, PaymentMailQueue>();
+builder.Services.AddHttpClient<IUserDirectory, AuthUserDirectory>(c => c.Timeout = TimeSpan.FromSeconds(5));
+builder.Services.AddSingleton<ISlipAvailability, SlipAvailability>();
+builder.Services.AddScoped<PaymentSlips>();
 builder.Services.AddScoped<IQrCodeGenerator, IpsQrCodeGenerator>();
 builder.Services.AddScoped<IPaymentSlipGenerator, PaymentSlipGenerator>();
 builder.Services.AddHttpClient<ICoursePricing, CoursePricingClient>(c => c.Timeout = TimeSpan.FromSeconds(5));
@@ -79,12 +95,15 @@ builder.Services.AddHostedService<PlanIssuerService>();
 
 // Application
 builder.Services.AddScoped<PaymentCommands>();
+builder.Services.AddScoped<ReissuePaymentHandler>();
 builder.Services.AddScoped<PlanCommands>();
 builder.Services.AddScoped<PlanQueries>();
 builder.Services.AddScoped<GroupEventHandlers>();
 builder.Services.AddScoped<IssueAwaitingPlansHandler>();
+builder.Services.AddScoped<PaymentMailsHandler>();
 builder.Services.AddScoped<GetPendingPaymentsHandler>();
 builder.Services.AddScoped<GetPaymentsByCourseHandler>();
+builder.Services.AddScoped<GetOverduePaymentsHandler>();
 
 // Poruke iz Groups-a (red "payments"): potvrdjene grupe, kasni clanovi, pomeren datum,
 // otkazani upisi i rasformirane grupe. RabbitMq:Enabled=false iskljucuje slusanje.
@@ -99,6 +118,10 @@ if (rabbitMq.GetValue(nameof(RabbitMqOptions.Enabled), true))
         .AddHandler<PaymentPlanChosen, PaymentPlanChosenConsumer>()
         .AddHandler<EnrollmentCancelled, EnrollmentCancelledConsumer>()
         .AddHandler<GroupDissolved, GroupDissolvedConsumer>();
+
+    // Mejlovi: provera uplata upisuje poruke u outbox, a OutboxDispatcher ih salje.
+    builder.Services.AddHostedService<PaymentMailService>();
+    builder.Services.AddHostedService<OutboxDispatcher>();
 }
 
 // Greske: ProblemDetails sa stabilnim "code" poljem (vidi PaymentsExceptionHandler).

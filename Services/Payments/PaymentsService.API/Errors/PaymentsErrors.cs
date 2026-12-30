@@ -23,6 +23,7 @@ public static class ErrorCodes
     public const string InvalidPayment = "INVALID_PAYMENT";
     public const string CannotConfirm = "CANNOT_CONFIRM";
     public const string CannotCancel = "CANNOT_CANCEL";
+    public const string CannotReissue = "CANNOT_REISSUE";
     public const string CannotChangePlan = "CANNOT_CHANGE_PLAN";
     public const string PlanHasPayments = "PLAN_HAS_PAYMENTS";
     public const string CannotResolveReview = "CANNOT_RESOLVE_REVIEW";

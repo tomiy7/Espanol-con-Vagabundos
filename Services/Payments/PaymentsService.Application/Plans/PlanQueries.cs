@@ -108,13 +108,13 @@ public sealed class PlanQueries
     public async Task<List<PlanDto>> MyPlans(Guid userId, CancellationToken cancellationToken)
     {
         var plans = await _plans.SearchAsync(new PlanFilter(UserId: userId, Take: 500), cancellationToken);
-        return await ToDtos(plans, overdueOnly: false, cancellationToken);
+        return await ToDtos(plans, cancellationToken);
     }
 
-    public async Task<List<PlanDto>> Search(PlanFilter filter, bool overdueOnly, CancellationToken cancellationToken) =>
-        await ToDtos(await _plans.SearchAsync(filter, cancellationToken), overdueOnly, cancellationToken);
+    public async Task<List<PlanDto>> Search(PlanFilter filter, CancellationToken cancellationToken) =>
+        await ToDtos(await _plans.SearchAsync(filter, cancellationToken), cancellationToken);
 
-    private async Task<List<PlanDto>> ToDtos(List<PaymentPlan> plans, bool overdueOnly, CancellationToken cancellationToken)
+    private async Task<List<PlanDto>> ToDtos(List<PaymentPlan> plans, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
         var payments = (await _planPayments.GetByPlansAsync(plans.Select(p => p.Id).ToList(), cancellationToken))
@@ -126,9 +126,6 @@ public sealed class PlanQueries
         {
             var own = payments.GetValueOrDefault(plan.Id) ?? [];
             var hasOverdue = own.Any(p => p.IsOverdue(now));
-            if (overdueOnly && !hasOverdue)
-                continue;
-
             result.Add(new PlanDto(
                 plan.Id, plan.EnrollmentId, plan.GroupId, plan.UserId, plan.CourseId, plan.EnrollmentType,
                 plan.Kind.ToString(), plan.Status.ToString(), plan.Currency, plan.ListPrice, plan.Discount, plan.Total,

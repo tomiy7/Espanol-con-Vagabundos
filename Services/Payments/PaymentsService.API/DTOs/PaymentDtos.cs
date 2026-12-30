@@ -27,6 +27,22 @@ public class ResolveReviewRequest
     public string Resolution { get; set; } = string.Empty;
 }
 
+// dueAt prazno = zadrzava se stari rok, ali najmanje 3 dana od danas.
+public class ReissuePaymentRequest
+{
+    public DateTime? DueAt { get; set; }
+}
+
+public class InternalSlipRequest
+{
+    public string? PayerName { get; set; }
+}
+
+// Pdf ide kao base64.
+public record InternalSlipResponse(
+    decimal Amount, string Currency, DateTime? DueAt, string ReceiverName, string ReceiverAccount,
+    string Model, string ReferenceNumber, string Purpose, byte[] Pdf);
+
 public record EbookPaymentResponse(
     Guid PaymentId, string ReferenceNumber, decimal Amount, string Currency,
     string QrCodeImageBase64, string UplatnicaPdfBase64);

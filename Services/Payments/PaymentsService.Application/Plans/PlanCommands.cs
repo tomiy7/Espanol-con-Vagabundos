@@ -17,6 +17,7 @@ public sealed class PlanCommands
     private readonly IGroupScheduleRepository _schedules;
     private readonly IPlanPaymentQueries _planPayments;
     private readonly IPaymentRepository _payments;
+    private readonly IAuditTrail _audit;
     private readonly ScheduleRules _rules;
 
     public PlanCommands(
@@ -24,12 +25,14 @@ public sealed class PlanCommands
         IGroupScheduleRepository schedules,
         IPlanPaymentQueries planPayments,
         IPaymentRepository payments,
+        IAuditTrail audit,
         IOptions<ScheduleRules> rules)
     {
         _plans = plans;
         _schedules = schedules;
         _planPayments = planPayments;
         _payments = payments;
+        _audit = audit;
         _rules = rules.Value;
     }
 
@@ -43,8 +46,11 @@ public sealed class PlanCommands
             ?? throw new PaymentsDomainException("First lesson date of the group is not known yet.");
 
         var payments = await _planPayments.GetByPlanAsync(plan.Id, cancellationToken);
+        var previous = plan.Kind;
         foreach (var payment in plan.ChangeKind(command.Kind, payments, schedule.FirstLessonAt, _rules, DateTime.UtcNow))
             await _payments.AddAsync(payment);
+        if (plan.Kind != previous)
+            _audit.Add(command.RequestingUserId, "ChangePlanKind", "Plan", plan.Id, $"{previous} -> {plan.Kind}");
 
         cancellationToken.ThrowIfCancellationRequested();
         await _plans.SaveChangesAsync();
@@ -55,6 +61,7 @@ public sealed class PlanCommands
         var plan = await _plans.GetByIdAsync(command.PlanId) ?? throw NotFoundException.Plan();
 
         plan.ResolveReview(command.StaffUserId, command.Resolution);
+        _audit.Add(command.StaffUserId, "ResolveReview", "Plan", plan.Id, plan.ReviewResolution);
 
         cancellationToken.ThrowIfCancellationRequested();
         await _plans.SaveChangesAsync();
