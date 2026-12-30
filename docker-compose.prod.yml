@@ -220,6 +220,8 @@ services:
     environment: *auth-env
     depends_on:
       auth.migrate: { condition: service_completed_successfully }
+      # Dok Notifications ne napravi svoj red, mejl za potvrdu naloga nema ko da primi.
+      notifications.api: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
   courses.api:
@@ -238,6 +240,8 @@ services:
     healthcheck: *api-health
     depends_on:
       groups.migrate: { condition: service_completed_successfully }
+      # Isto za Payments: bez njegovog reda potvrdjena grupa ne bi dobila uplatnice.
+      payments.api: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
   notifications.api:
