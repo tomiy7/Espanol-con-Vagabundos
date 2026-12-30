@@ -46,6 +46,15 @@ x-auth-env: &auth-env
   RabbitMq__UserName: coursesite
   RabbitMq__Password: ${RABBITMQ_PASSWORD:?}
 
+x-courses-env: &courses-env
+  ASPNETCORE_ENVIRONMENT: Production
+  ConnectionStrings__Default: Host=coursesdb;Port=5432;Database=coursesdb;Username=postgres;Password=${DB_PASSWORD:?}
+  Jwt__Secret: ${JWT_SECRET:?}
+  GroupsService__BaseUrl: http://groups.api:8080
+  RabbitMq__HostName: rabbitmq
+  RabbitMq__UserName: coursesite
+  RabbitMq__Password: ${RABBITMQ_PASSWORD:?}
+
 x-groups-env: &groups-env
   ASPNETCORE_ENVIRONMENT: Production
   ConnectionStrings__Default: Host=groupsdb;Port=5432;Database=groupsdb;Username=postgres;Password=${DB_PASSWORD:?}
@@ -176,6 +185,12 @@ services:
     environment: *auth-env
     depends_on:
       authdb: { condition: service_healthy }
+  courses.migrate:
+    <<: *migrate
+    image: courses.api
+    environment: *courses-env
+    depends_on:
+      coursesdb: { condition: service_healthy }
   groups.migrate:
     <<: *migrate
     image: groups.api
@@ -205,14 +220,13 @@ services:
 
   courses.api:
     <<: *service
-    environment:
-      ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__Default: Host=coursesdb;Port=5432;Database=coursesdb;Username=postgres;Password=${DB_PASSWORD:?}
-      Jwt__Secret: ${JWT_SECRET:?}
-      GroupsService__BaseUrl: http://groups.api:8080
+    environment: *courses-env
     healthcheck: *api-health
     depends_on:
-      coursesdb: { condition: service_healthy }
+      courses.migrate: { condition: service_completed_successfully }
+      # Groups pravi red za poruke o zavrsenom kursu.
+      groups.api: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
 
   groups.api:
     <<: *service

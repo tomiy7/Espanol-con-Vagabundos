@@ -16,4 +16,10 @@ public interface ICourseRepository
 
     // Objavljene i vidljive lekcije kursa (id + order), za racunanje pozicije lekcije.
     Task<List<(Guid Id, int Order)>> GetLessonOrderAsync(Guid courseId, CancellationToken cancellationToken);
+
+    // Objavljena lekcija kojoj sekcija pripada, sa kursom.
+    Task<Lesson?> GetLessonOfSectionAsync(Guid sectionId, CancellationToken cancellationToken);
+
+    // Objavljene lekcije po redu, svaka sa svojim sekcijama.
+    Task<List<(Guid LessonId, List<Guid> SectionIds)>> GetLessonSectionsAsync(Guid courseId, CancellationToken cancellationToken);
 }

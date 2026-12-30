@@ -3,7 +3,10 @@ using CoursesService.API.Access;
 using CoursesService.API.Data;
 using CoursesService.API.Errors;
 using CoursesService.API.Options;
+using CoursesService.API.Outbox;
+using CoursesService.API.Progress;
 using CoursesService.API.Repositories;
+using Messaging.RabbitMq;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -13,6 +16,19 @@ var builder = WebApplication.CreateBuilder(args);
 // Sema baze (courses, lessons, sections, tasks) pripada Directus-u - ovde se samo cita.
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
+
+// Napredak ucenika: svoje tabele i migracije, u semi "progress" iste baze.
+builder.Services.AddDbContext<ProgressDbContext>(options =>
+    ProgressDbContext.Configure(options, builder.Configuration.GetConnectionString("Default")));
+
+// RabbitMQ: zavrsen kurs ide Groups-u kroz outbox. RabbitMq:Enabled=false iskljucuje slanje
+// (outbox se i dalje upisuje, pa se nista ne gubi).
+var rabbitMq = builder.Configuration.GetSection(RabbitMqOptions.SectionName);
+if (rabbitMq.GetValue(nameof(RabbitMqOptions.Enabled), true))
+{
+    builder.Services.AddRabbitMqMessaging(rabbitMq);
+    builder.Services.AddHostedService<OutboxDispatcher>();
+}
 
 var jwtSecret = builder.Configuration["Jwt:Secret"]
     ?? throw new InvalidOperationException("Jwt:Secret not found");
@@ -44,6 +60,7 @@ builder.Services.Configure<PricingOptions>(builder.Configuration.GetSection(Pric
 builder.Services.Configure<GroupsServiceOptions>(builder.Configuration.GetSection(GroupsServiceOptions.Section));
 
 builder.Services.AddScoped<ICourseRepository, CourseRepository>();
+builder.Services.AddScoped<CourseProgress>();
 
 // Pristup lekcijama odlucuje Groups (upis + broj otkljucanih lekcija).
 builder.Services.AddHttpClient<IGroupsAccessClient, GroupsAccessClient>(c => c.Timeout = TimeSpan.FromSeconds(5));
@@ -62,8 +79,20 @@ builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
+// Produkcija: migracije su poseban korak pre pokretanja servisa (docker-compose.prod.yml).
+// Odnose se samo na semu "progress"; tabele kurseva pravi Directus.
+if (args is ["migrate"])
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<ProgressDbContext>().Database.MigrateAsync();
+    return;
+}
+
 if (app.Environment.IsDevelopment())
 {
+    using var scope = app.Services.CreateScope();
+    scope.ServiceProvider.GetRequiredService<ProgressDbContext>().Database.Migrate();
+
     app.MapOpenApi();
     app.UseSwagger();
     app.UseSwaggerUI();

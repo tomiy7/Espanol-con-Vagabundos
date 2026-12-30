@@ -31,7 +31,7 @@
 		reverse_proxy auth.api:8080
 	}
 
-	@courses path /api/courses /api/courses/*
+	@courses path /api/courses /api/courses/* /api/progress/*
 	handle @courses {
 		uri strip_prefix /api
 		reverse_proxy courses.api:8080

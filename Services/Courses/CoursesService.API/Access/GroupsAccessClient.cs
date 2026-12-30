@@ -7,7 +7,9 @@ using Microsoft.Extensions.Options;
 namespace CoursesService.API.Access;
 
 // Odgovor Groups-a: da li korisnik ima aktivan upis na kurs i koliko je lekcija otkljucano.
-public sealed record CourseAccess(bool HasAccess, Guid? EnrollmentId, int UnlockedLessons);
+// Status (Active, Frozen, Completed) i CourseWeek (1 = prva nedelja) sluze za zavrsetak kursa.
+public sealed record CourseAccess(
+    bool HasAccess, Guid? EnrollmentId, int UnlockedLessons, string? Status = null, int CourseWeek = 0);
 
 // Groups nije odgovorio ili je odgovorio neocekivano - sadrzaj se ne pusta "na slepo".
 public sealed class GroupsUnavailableException(string message, Exception? inner = null) : Exception(message, inner);

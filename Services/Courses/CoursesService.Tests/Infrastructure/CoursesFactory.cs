@@ -1,9 +1,12 @@
 using CoursesService.API.Access;
 using CoursesService.API.Data;
 using CoursesService.API.Entities;
+using CoursesService.API.Outbox;
+using CoursesService.API.Progress;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
@@ -49,9 +52,12 @@ public class CoursesFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
         Environment.SetEnvironmentVariable("ConnectionStrings__Default", _connectionString);
         Environment.SetEnvironmentVariable("Jwt__Secret", JwtSecret);
+        Environment.SetEnvironmentVariable("RabbitMq__Enabled", "false"); // proverava se outbox
 
         using var scope = Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreatedAsync();
+        // Tabele napretka pripadaju servisu: prave migracije, kao u produkciji.
+        await scope.ServiceProvider.GetRequiredService<ProgressDbContext>().Database.MigrateAsync();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -72,8 +78,22 @@ public class CoursesFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
         await using var connection = new NpgsqlConnection(_connectionString);
         await connection.OpenAsync();
-        await using var cmd = new NpgsqlCommand("TRUNCATE TABLE tasks, sections, lessons, courses CASCADE", connection);
+        await using var cmd = new NpgsqlCommand("TRUNCATE TABLE tasks, sections, lessons, courses, progress.section_completions, progress.course_completions, progress.outbox_messages CASCADE", connection);
         await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task ExecuteSqlAsync(string sql)
+    {
+        await using var connection = new NpgsqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public List<OutboxMessage> Outbox()
+    {
+        using var scope = Services.CreateScope();
+        return scope.ServiceProvider.GetRequiredService<ProgressDbContext>().OutboxMessages.AsNoTracking().ToList();
     }
 
     public async Task SeedAsync(params object[] entities)
@@ -102,6 +122,14 @@ public sealed class IntegrationFactAttribute : FactAttribute
     }
 }
 
+public sealed class IntegrationTheoryAttribute : TheoryAttribute
+{
+    public IntegrationTheoryAttribute()
+    {
+        if (!CoursesFactory.IsConfigured) Skip = CoursesFactory.NotConfiguredMessage;
+    }
+}
+
 // Lazni Groups: odgovor po kursu ili simulirani kvar. Pamti token sa kojim je pitan.
 public sealed class FakeGroupsAccess : IGroupsAccessClient
 {
@@ -112,8 +140,12 @@ public sealed class FakeGroupsAccess : IGroupsAccessClient
     public string? LastToken { get; private set; }
     public int Calls { get; private set; }
 
-    public void Grant(Guid courseId, int unlockedLessons) =>
-        _access[courseId] = new CourseAccess(true, Guid.NewGuid(), unlockedLessons);
+    public Guid Grant(Guid courseId, int unlockedLessons, string status = "Active", int courseWeek = 1, Guid? enrollmentId = null)
+    {
+        var id = enrollmentId ?? Guid.NewGuid();
+        _access[courseId] = new CourseAccess(true, id, unlockedLessons, status, courseWeek);
+        return id;
+    }
 
     public void Reset()
     {
