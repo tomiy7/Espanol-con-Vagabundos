@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Http;
 using Npgsql;
 
 namespace CoursesService.Tests.Infrastructure;
@@ -32,6 +33,7 @@ public class CoursesFactory : WebApplicationFactory<Program>, IAsyncLifetime
     private string _connectionString = string.Empty;
 
     public FakeGroupsAccess Groups { get; } = new();
+    public FakeBackend Backend { get; } = new();
 
     public async Task InitializeAsync()
     {
@@ -53,6 +55,9 @@ public class CoursesFactory : WebApplicationFactory<Program>, IAsyncLifetime
         Environment.SetEnvironmentVariable("ConnectionStrings__Default", _connectionString);
         Environment.SetEnvironmentVariable("Jwt__Secret", JwtSecret);
         Environment.SetEnvironmentVariable("RabbitMq__Enabled", "false"); // proverava se outbox
+        Environment.SetEnvironmentVariable("PaymentsService__BaseUrl", FakeBackend.PaymentsUrl);
+        Environment.SetEnvironmentVariable("Directus__BaseUrl", FakeBackend.DirectusUrl);
+        Environment.SetEnvironmentVariable("Directus__Token", FakeBackend.DirectusToken);
 
         using var scope = Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreatedAsync();
@@ -67,6 +72,8 @@ public class CoursesFactory : WebApplicationFactory<Program>, IAsyncLifetime
         {
             services.RemoveAll<IGroupsAccessClient>();
             services.AddSingleton<IGroupsAccessClient>(Groups);
+            services.ConfigureAll<HttpClientFactoryOptions>(o =>
+                o.HttpMessageHandlerBuilderActions.Add(b => b.PrimaryHandler = Backend));
         });
     }
 
@@ -74,6 +81,7 @@ public class CoursesFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public async Task ResetAsync()
     {
         Groups.Reset();
+        Backend.Reset();
         if (!IsConfigured) return;
 
         await using var connection = new NpgsqlConnection(_connectionString);
