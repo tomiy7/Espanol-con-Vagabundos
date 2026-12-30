@@ -80,13 +80,13 @@ export default function PlannedStartForm({
 
             {editable && (
                 <form onSubmit={handleSave} className="mt-3 flex flex-wrap items-end gap-3">
-                    <label className="flex flex-col gap-1 text-xs font-medium text-zinc-600">
+                    <label className="flex min-w-0 max-w-full flex-col gap-1 text-xs font-medium text-zinc-600">
                         {group.plannedStartAt ? "Pomeri na" : "Postavi datum"}
                         <input
                             type="datetime-local"
                             value={value}
                             onChange={(event) => setValue(event.target.value)}
-                            className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-100"
+                            className="min-w-0 max-w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-100"
                         />
                     </label>
 

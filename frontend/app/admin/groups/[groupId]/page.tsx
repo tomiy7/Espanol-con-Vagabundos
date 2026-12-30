@@ -187,7 +187,7 @@ export default function AdminGroupPage() {
                         </ul>
 
                         <PlannedStartForm
-                            key={data.plannedStartAt ?? "none"}
+                            key={data.id}
                             group={data}
                             onSaved={group.reload}
                         />
@@ -228,7 +228,7 @@ export default function AdminGroupPage() {
                                     return (
                                         <li key={member.enrollmentId} className="flex flex-wrap items-center justify-between gap-2 py-3">
                                             <div className="min-w-0">
-                                                <p className="font-medium text-zinc-900">
+                                                <p className="break-words font-medium text-zinc-900">
                                                     {memberName(member)}
                                                 </p>
                                                 {user && (
@@ -285,7 +285,7 @@ export default function AdminGroupPage() {
                                     value={studentId}
                                     onChange={(e) => setStudentId(e.target.value)}
                                     disabled={!directory.data}
-                                    className="flex-1 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900 outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-100"
+                                    className="min-w-0 flex-1 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900 outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-100"
                                 >
                                     <option value="">Izaberi polaznika...</option>
                                     {students.map((student) => (
@@ -298,7 +298,7 @@ export default function AdminGroupPage() {
                                     type="button"
                                     disabled={!studentId || busy}
                                     onClick={handleAddMember}
-                                    className="rounded-full bg-lavender px-5 py-2.5 text-sm font-semibold text-zinc-900 transition hover:bg-lavender-strong disabled:opacity-50"
+                                    className="shrink-0 rounded-full bg-lavender px-5 py-2.5 text-sm font-semibold text-zinc-900 transition hover:bg-lavender-strong disabled:opacity-50"
                                 >
                                     Dodaj u grupu
                                 </button>

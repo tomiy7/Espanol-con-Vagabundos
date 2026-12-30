@@ -5,6 +5,8 @@ import { useState } from "react";
 import { AuthCard, authLinkClass } from "../../src/components/AuthCard";
 import { ResendConfirmationButton } from "../../src/components/ResendConfirmationButton";
 import { getPasswordProblems } from "../../src/lib/auth/password";
+import { EMAIL_MAX_LENGTH, isValidEmail } from "../../src/lib/auth/email";
+import { REQUEST_TIMEOUT_MS } from "../../src/lib/api/timeout";
 
 type FieldName =
     | "username"
@@ -16,12 +18,16 @@ type FieldName =
     | "lastName"
     | "gender";
 
+// Baza cuva najvise 50 karaktera za ime i prezime.
+const NAME_MAX_LENGTH = 50;
+
 async function isAvailable(
     kind: "username" | "email",
     value: string
 ): Promise<boolean> {
     const res = await fetch(
-        `${process.env.NEXT_PUBLIC_AUTH_URL}/auth/check-${kind}?${kind}=${encodeURIComponent(value)}`
+        `${process.env.NEXT_PUBLIC_AUTH_URL}/auth/check-${kind}?${kind}=${encodeURIComponent(value)}`,
+        { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }
     );
 
     if (!res.ok) {
@@ -69,17 +75,6 @@ function FieldError({
 }
 
 export default function RegisterPage() {
-    const [form, setForm] = useState({
-        username: "",
-        email: "",
-        phone: "",
-        password: "",
-        confirmPassword: "",
-        firstName: "",
-        lastName: "",
-        gender: "",
-    });
-
     // Greška vezana za jedno polje (prikazuje se ispod tog polja)
     const [fieldError, setFieldError] = useState<{
         field: FieldName;
@@ -126,11 +121,6 @@ export default function RegisterPage() {
             HTMLInputElement | HTMLSelectElement
         >
     ) {
-        setForm({
-            ...form,
-            [e.target.name]: e.target.value,
-        });
-
         if (fieldError?.field === e.target.name) {
             setFieldError(null);
         }
@@ -138,18 +128,54 @@ export default function RegisterPage() {
         setFormError("");
     }
 
-    async function handleSubmit(e: React.FormEvent) {
+    async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
         e.preventDefault();
 
         setFieldError(null);
         setFormError("");
         setLoading(true);
 
-        const username = form.username.trim();
-        const email = form.email.trim();
+        // Polja nisu kontrolisana (bez value): tekst upisan pre nego sto se JavaScript ucita ostaje sacuvan.
+        const data = new FormData(e.currentTarget);
+        const read = (field: FieldName) => String(data.get(field) ?? "");
+
+        const firstName = read("firstName").trim();
+        const lastName = read("lastName").trim();
+        const gender = read("gender");
+        const username = read("username").trim();
+        // Malim slovima, jer Auth pri prijavi razlikuje velika i mala slova u mejlu.
+        const email = read("email").trim().toLowerCase();
+        const phone = read("phone").trim();
+        const password = read("password");
+        const confirmPassword = read("confirmPassword");
 
         try {
-            // 1. KORISNIČKO IME (format, pa zauzetost)
+            // 1. FORMAT, redom kojim su polja u formi
+
+            if (!firstName) {
+                showFieldError("firstName", "Ime je obavezno.");
+                return;
+            }
+
+            if (firstName.length > NAME_MAX_LENGTH) {
+                showFieldError("firstName", `Ime može imati najviše ${NAME_MAX_LENGTH} karaktera.`);
+                return;
+            }
+
+            if (!lastName) {
+                showFieldError("lastName", "Prezime je obavezno.");
+                return;
+            }
+
+            if (lastName.length > NAME_MAX_LENGTH) {
+                showFieldError("lastName", `Prezime može imati najviše ${NAME_MAX_LENGTH} karaktera.`);
+                return;
+            }
+
+            if (!gender) {
+                showFieldError("gender", "Izaberi pol.");
+                return;
+            }
 
             if (!/^[A-Za-z0-9_]{3,30}$/.test(username)) {
                 showFieldError(
@@ -159,45 +185,26 @@ export default function RegisterPage() {
                 return;
             }
 
-            if (!(await isAvailable("username", username))) {
+            if (email.length > EMAIL_MAX_LENGTH) {
+                showFieldError("email", `Email može imati najviše ${EMAIL_MAX_LENGTH} karaktera.`);
+                return;
+            }
+
+            if (!isValidEmail(email)) {
+                showFieldError("email", "Unesi validnu email adresu.");
+                return;
+            }
+
+            // Isto pravilo kao na backend-u: posle 06 / +3816 ide 7 ili 8 cifara.
+            if (!/^(\+381|0)6\d{7,8}$/.test(phone)) {
                 showFieldError(
-                    "username",
-                    "Korisničko ime je već zauzeto. Izaberi drugo."
+                    "phone",
+                    "Telefon mora biti u formatu 06XXXXXXX(X) ili +3816XXXXXXX(X), bez razmaka."
                 );
                 return;
             }
 
-            // 2. EMAIL (dužina, format, pa zauzetost)
-
-            if (email.length > 254) {
-                showFieldError(
-                    "email",
-                    "Email može imati najviše 254 karaktera."
-                );
-                return;
-            }
-
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-                showFieldError(
-                    "email",
-                    "Unesi validnu email adresu."
-                );
-                return;
-            }
-
-            if (!(await isAvailable("email", email))) {
-                showFieldError(
-                    "email",
-                    "Email je već zauzet. Izaberi drugi ili se prijavi."
-                );
-                return;
-            }
-
-            // 3. JAČINA LOZINKE
-
-            const passwordProblems = getPasswordProblems(
-                form.password
-            );
+            const passwordProblems = getPasswordProblems(password);
 
             if (passwordProblems.length > 0) {
                 showFieldError(
@@ -207,38 +214,26 @@ export default function RegisterPage() {
                 return;
             }
 
-            // 4. POTVRDA LOZINKE
+            if (password !== confirmPassword) {
+                showFieldError("confirmPassword", "Lozinke se ne podudaraju.");
+                return;
+            }
 
-            if (form.password !== form.confirmPassword) {
+            // 2. ZAUZETOST
+
+            if (!(await isAvailable("username", username))) {
                 showFieldError(
-                    "confirmPassword",
-                    "Lozinke se ne podudaraju."
+                    "username",
+                    "Korisničko ime je već zauzeto. Izaberi drugo."
                 );
                 return;
             }
 
-            // 5. OSTALA POLJA
-
-            if (!/^(06\d{8}|\+3816\d{8})$/.test(form.phone)) {
+            if (!(await isAvailable("email", email))) {
                 showFieldError(
-                    "phone",
-                    "Telefon mora biti u formatu 06XXXXXXXX ili +3816XXXXXXXX."
+                    "email",
+                    "Email je već zauzet. Izaberi drugi ili se prijavi."
                 );
-                return;
-            }
-
-            if (!form.firstName.trim()) {
-                showFieldError("firstName", "Ime je obavezno.");
-                return;
-            }
-
-            if (!form.lastName.trim()) {
-                showFieldError("lastName", "Prezime je obavezno.");
-                return;
-            }
-
-            if (!form.gender) {
-                showFieldError("gender", "Izaberi pol.");
                 return;
             }
 
@@ -254,21 +249,22 @@ export default function RegisterPage() {
                     body: JSON.stringify({
                         username,
                         email,
-                        phone: form.phone,
-                        password: form.password,
-                        confirmPassword: form.confirmPassword,
-                        firstName: form.firstName,
-                        lastName: form.lastName,
-                        gender: form.gender,
+                        phone,
+                        password,
+                        confirmPassword,
+                        firstName,
+                        lastName,
+                        gender,
                     }),
+                    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
                 }
             );
 
-            const data = await res.json().catch(() => null);
+            const result = await res.json().catch(() => null);
 
             if (!res.ok) {
                 const text = String(
-                    data?.message || ""
+                    result?.message || ""
                 ).toLowerCase();
 
                 // Neko je u međuvremenu zauzeo korisničko ime / email
@@ -288,24 +284,17 @@ export default function RegisterPage() {
                     return;
                 }
 
-                let message = data?.message;
-
-                if (!message && data?.errors) {
-                    message = Object.values(data.errors)
-                        .flat()
-                        .join(" ");
-                }
-
+                // Poruke servera su na engleskom, pa prikazujemo nasu.
                 setFormError(
-                    message ||
-                    data?.title ||
-                    "Greška prilikom registracije"
+                    res.status === 400
+                        ? "Registracija nije uspela. Proveri unete podatke i pokušaj ponovo."
+                        : "Registracija trenutno nije uspela. Pokušaj ponovo za koji minut."
                 );
                 return;
             }
 
             // Nalog je napravljen, ali prijava ceka potvrdu mejla (link stize na email).
-            setRegisteredEmail(data?.email || email);
+            setRegisteredEmail(result?.email || email);
         } catch {
             setFormError("Greška pri povezivanju sa serverom. Pokušaj ponovo.");
         } finally {
@@ -404,7 +393,7 @@ export default function RegisterPage() {
 
                             {/* IME I PREZIME */}
 
-                            <div className="grid gap-5 md:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
 
                                 <div className="flex flex-col gap-2">
 
@@ -421,7 +410,6 @@ export default function RegisterPage() {
                                     <input
                                         id="firstName"
                                         name="firstName"
-                                        value={form.firstName}
                                         onChange={handleChange}
                                         required
                                         aria-invalid={
@@ -454,7 +442,6 @@ export default function RegisterPage() {
                                     <input
                                         id="lastName"
                                         name="lastName"
-                                        value={form.lastName}
                                         onChange={handleChange}
                                         required
                                         aria-invalid={
@@ -491,7 +478,6 @@ export default function RegisterPage() {
                                 <select
                                     id="gender"
                                     name="gender"
-                                    value={form.gender}
                                     onChange={handleChange}
                                     required
                                     aria-invalid={
@@ -539,7 +525,6 @@ export default function RegisterPage() {
                                 <input
                                     id="username"
                                     name="username"
-                                    value={form.username}
                                     onChange={handleChange}
                                     maxLength={30}
                                     required
@@ -576,7 +561,6 @@ export default function RegisterPage() {
                                     id="email"
                                     name="email"
                                     type="email"
-                                    value={form.email}
                                     onChange={handleChange}
                                     maxLength={254}
                                     required
@@ -613,7 +597,6 @@ export default function RegisterPage() {
                                     id="phone"
                                     name="phone"
                                     type="tel"
-                                    value={form.phone}
                                     onChange={handleChange}
                                     required
                                     aria-invalid={
@@ -633,7 +616,7 @@ export default function RegisterPage() {
 
                             {/* LOZINKE */}
 
-                            <div className="grid gap-5 md:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
 
                                 <div className="flex flex-col gap-2">
 
@@ -651,7 +634,6 @@ export default function RegisterPage() {
                                         id="password"
                                         name="password"
                                         type="password"
-                                        value={form.password}
                                         onChange={handleChange}
                                         required
                                         aria-invalid={
@@ -685,7 +667,6 @@ export default function RegisterPage() {
                                         id="confirmPassword"
                                         name="confirmPassword"
                                         type="password"
-                                        value={form.confirmPassword}
                                         onChange={handleChange}
                                         required
                                         aria-invalid={

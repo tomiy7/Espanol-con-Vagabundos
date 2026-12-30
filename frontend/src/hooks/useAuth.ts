@@ -2,19 +2,19 @@
 
 // Prijavljeni korisnik za ceo sajt. Token se cita iz jednog zajednickog izvora
 // (localStorage), pa Header, progres i stranice uvek vide isto stanje.
-// Istekao token se tretira kao odjava.
+// Istekao token se obnavlja refresh tokenom; ako to ne uspe, korisnik je odjavljen.
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import {
     ACCESS_TOKEN_KEY,
     AUTH_CHANGE_EVENT,
-    clearTokens,
     decodeJwtPayload,
     getAccessToken,
     getTokenExpiresAt,
     readStoredAccessToken,
     type JwtPayload,
 } from "../lib/auth/tokens";
+import { endSession, isSessionPending, refreshSession } from "../lib/auth/session";
 
 export type AuthUser = {
     id?: string;
@@ -31,6 +31,8 @@ const ROLE_CLAIM = "http://schemas.microsoft.com/ws/2008/06/identity/claims/role
 
 // setTimeout ne prihvata vise od ~24 dana.
 const MAX_TIMEOUT_MS = 2_147_483_647;
+// Token obnavljamo malo pre isteka, da korisnik nista ne primeti.
+const REFRESH_BEFORE_MS = 60_000;
 
 function pick(payload: JwtPayload, ...keys: string[]): string | undefined {
     for (const key of keys) {
@@ -88,6 +90,9 @@ export function useAuth() {
     // Na serveru i pri prvom renderu ne znamo da li je korisnik prijavljen.
     const hydrated = useSyncExternalStore(subscribeNoop, () => true, () => false);
 
+    // Token je istekao, a obnavljanje jos traje: cekamo umesto da korisnika proglasimo gostom.
+    const pending = useSyncExternalStore(subscribe, isSessionPending, () => false);
+
     const user = useMemo(() => {
         if (!token) {
             return null;
@@ -98,7 +103,7 @@ export function useAuth() {
         return payload ? toUser(payload) : null;
     }, [token]);
 
-    // Kad token istekne, obrisi ga (i odjavi korisnika na celom sajtu).
+    // Obnovi sesiju pre isteka tokena, ili odmah ako je vec istekao.
     useEffect(() => {
         const stored = readStoredAccessToken();
 
@@ -116,7 +121,7 @@ export function useAuth() {
         const msLeft = expiresAt - Date.now();
 
         if (msLeft <= 0) {
-            clearTokens();
+            if (pending) void refreshSession(stored);
             return;
         }
 
@@ -124,19 +129,22 @@ export function useAuth() {
             return;
         }
 
-        const timer = window.setTimeout(clearTokens, msLeft);
+        const timer = window.setTimeout(
+            () => void refreshSession(stored),
+            Math.max(msLeft - REFRESH_BEFORE_MS, msLeft / 2)
+        );
 
         return () => window.clearTimeout(timer);
-    }, [token]);
+    }, [token, pending]);
 
     const logout = useCallback(() => {
-        clearTokens();
+        endSession();
     }, []);
 
     return {
         user,
         isAuthenticated: !!user,
-        loading: !hydrated,
+        loading: !hydrated || pending,
         logout,
     };
 }

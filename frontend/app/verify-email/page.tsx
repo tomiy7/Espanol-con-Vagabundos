@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { AuthAlert, AuthCard, authButtonClass, authInputClass, authLinkClass } from "../../src/components/AuthCard";
 import { ResendConfirmationButton } from "../../src/components/ResendConfirmationButton";
-import { confirmEmail, INVALID_TOKEN } from "../../src/lib/api/auth";
+import { authErrorText, confirmEmail, INVALID_TOKEN } from "../../src/lib/api/auth";
 import { ApiError } from "../../src/lib/api/http";
 import { setTokens } from "../../src/lib/auth/tokens";
 
@@ -45,7 +45,7 @@ function VerifyEmail() {
                 }
 
                 setStatus("error");
-                setError(err instanceof ApiError ? err.message : "Došlo je do greške. Pokušaj ponovo.");
+                setError(authErrorText(err));
             });
     }, [token, router]);
 

@@ -24,5 +24,10 @@ export function getPasswordProblems(password: string): string[] {
         problems.push("specijalni karakter (npr. ! ? # $ %)");
     }
 
+    // Server (bcrypt) proverava samo prva 72 bajta, pa duza lozinka ne bi bila cela proverena.
+    if (new TextEncoder().encode(password).length > 72) {
+        problems.push("najviše 72 karaktera (slova sa kvačicom vrede dva)");
+    }
+
     return problems;
 }

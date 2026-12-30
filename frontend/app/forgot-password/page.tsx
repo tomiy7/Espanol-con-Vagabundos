@@ -3,24 +3,23 @@
 import Link from "next/link";
 import { useState } from "react";
 import { AuthAlert, AuthCard, authButtonClass, authInputClass, authLinkClass } from "../../src/components/AuthCard";
-import { forgotPassword } from "../../src/lib/api/auth";
-import { ApiError } from "../../src/lib/api/http";
+import { authErrorText, forgotPassword } from "../../src/lib/api/auth";
+import { isValidEmail } from "../../src/lib/auth/email";
 
 // Backend uvek vraca 200 (ne otkriva da li nalog postoji), pa i poruka uvek glasi "ako postoji...".
 
 export default function ForgotPasswordPage() {
-    const [email, setEmail] = useState("");
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [sentTo, setSentTo] = useState("");
 
-    async function handleSubmit(e: React.FormEvent) {
+    async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
         e.preventDefault();
         setError("");
 
-        const value = email.trim();
+        const value = String(new FormData(e.currentTarget).get("email") ?? "").trim();
 
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+        if (!isValidEmail(value)) {
             setError("Upiši ispravnu email adresu.");
             return;
         }
@@ -31,7 +30,7 @@ export default function ForgotPasswordPage() {
             await forgotPassword(value);
             setSentTo(value);
         } catch (err) {
-            setError(err instanceof ApiError ? err.message : "Došlo je do greške. Pokušaj ponovo.");
+            setError(authErrorText(err));
         } finally {
             setLoading(false);
         }
@@ -73,11 +72,8 @@ export default function ForgotPasswordPage() {
                     <input
                         id="email"
                         type="email"
-                        value={email}
-                        onChange={(e) => {
-                            setEmail(e.target.value);
-                            setError("");
-                        }}
+                        name="email"
+                        onChange={() => setError("")}
                         required
                         className={authInputClass}
                     />

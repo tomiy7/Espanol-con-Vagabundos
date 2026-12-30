@@ -52,5 +52,8 @@ export function useCourseAccess(courseId: string) {
         return true;
     }
 
-    return { state, isLocked };
+    // Spisak lekcija vide samo upisani polaznici i osoblje; ostali vide samo poruku za prijavu.
+    const canSeeLessons = state.kind === "active" || state.kind === "staff";
+
+    return { state, isLocked, canSeeLessons };
 }

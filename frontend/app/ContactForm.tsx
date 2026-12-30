@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { REQUEST_TIMEOUT_MS } from "../src/lib/api/timeout";
 
 type Status = "idle" | "sending" | "sent" | "error";
 
@@ -40,6 +41,7 @@ export default function ContactForm({
                     message: data.get("message"),
                     website: data.get("website"), // honeypot
                 }),
+                signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
             });
 
             const json = await res.json().catch(() => ({}));
@@ -72,6 +74,7 @@ export default function ContactForm({
                 maxLength={80}
                 defaultValue={defaultName}
                 placeholder="Tvoje ime"
+                aria-label="Tvoje ime"
                 className={inputClass}
             />
 
@@ -82,6 +85,7 @@ export default function ContactForm({
                 maxLength={254}
                 defaultValue={defaultEmail}
                 placeholder="Tvoj email"
+                aria-label="Tvoj email"
                 className={inputClass}
             />
 
@@ -93,6 +97,7 @@ export default function ContactForm({
                 rows={defaultMessage ? 6 : 4}
                 defaultValue={defaultMessage}
                 placeholder="Kako možemo da ti pomognemo?"
+                aria-label="Poruka"
                 className={`${inputClass} resize-none`}
             />
 

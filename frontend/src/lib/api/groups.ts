@@ -1,4 +1,4 @@
-import { apiRequest } from "./http";
+import { apiRequest, hasArrays } from "./http";
 
 export type DayOfWeek =
     | "Monday"
@@ -72,12 +72,15 @@ export function getGroups(filters: GroupFilters = {}) {
     );
     const query = params.toString() ? `?${params}` : "";
 
-    return apiRequest<GroupSummary[]>("groups", `/groups${query}`, { auth: true });
+    return apiRequest<GroupSummary[]>("groups", `/groups${query}`, { auth: true, isValid: Array.isArray });
 }
 
 /** Admin i profesor. */
 export function getGroup(groupId: string) {
-    return apiRequest<GroupDetail>("groups", `/groups/${groupId}`, { auth: true });
+    return apiRequest<GroupDetail>("groups", `/groups/${groupId}`, {
+        auth: true,
+        isValid: (data) => hasArrays(data, "members", "slots"),
+    });
 }
 
 export function createGroup(request: CreateGroupRequest) {
@@ -164,7 +167,7 @@ export type CourseAccess = {
 
 /** Svi moji upisi, ukljucujuci zavrsene i otkazane. */
 export function getMyEnrollments() {
-    return apiRequest<MyEnrollment[]>("groups", "/enrollments/mine", { auth: true });
+    return apiRequest<MyEnrollment[]>("groups", "/enrollments/mine", { auth: true, isValid: Array.isArray });
 }
 
 /** Pristup kursu imaju samo Active upisi; ne izvoditi pristup iz statusa, pitati ovde. */
@@ -172,7 +175,7 @@ export function getCourseAccess(courseId: string) {
     return apiRequest<CourseAccess>(
         "groups",
         `/enrollments/access?courseId=${encodeURIComponent(courseId)}`,
-        { auth: true }
+        { auth: true, isValid: (data) => typeof (data as CourseAccess | null)?.hasAccess === "boolean" }
     );
 }
 
@@ -181,7 +184,7 @@ export function getAvailableGroups(courseId: string) {
     return apiRequest<GroupSummary[]>(
         "groups",
         `/groups/available?courseId=${encodeURIComponent(courseId)}`,
-        { auth: true }
+        { auth: true, isValid: Array.isArray }
     );
 }
 

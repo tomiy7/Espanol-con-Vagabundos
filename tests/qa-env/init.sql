@@ -1,0 +1,5 @@
+CREATE DATABASE authdb;
+CREATE DATABASE coursesdb;
+CREATE DATABASE groupsdb;
+CREATE DATABASE paymentsdb;
+CREATE DATABASE notificationsdb;

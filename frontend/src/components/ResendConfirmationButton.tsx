@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { resendConfirmation } from "../lib/api/auth";
-import { ApiError } from "../lib/api/http";
+import { authErrorText, resendConfirmation } from "../lib/api/auth";
+import { isValidEmail } from "../lib/auth/email";
 
 // "Posalji ponovo" za mejl potvrde. Backend uvek vraca 200 i salje najvise jedan mejl u minutu.
 export function ResendConfirmationButton({ email }: { email: string }) {
@@ -16,6 +16,12 @@ export function ResendConfirmationButton({ email }: { email: string }) {
             return;
         }
 
+        if (!isValidEmail(email.trim())) {
+            setStatus("error");
+            setError("Upiši ispravnu email adresu.");
+            return;
+        }
+
         setStatus("sending");
         setError("");
 
@@ -24,7 +30,7 @@ export function ResendConfirmationButton({ email }: { email: string }) {
             setStatus("sent");
         } catch (err) {
             setStatus("error");
-            setError(err instanceof ApiError ? err.message : "Slanje nije uspelo. Pokušaj ponovo.");
+            setError(authErrorText(err));
         }
     }
 

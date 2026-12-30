@@ -1,4 +1,4 @@
-import { ApiError, apiRequest } from "./http";
+import { ApiError, apiRequest, hasArrays } from "./http";
 
 // Kursevi i lekcije se citaju iz CoursesService-a, ne direktno iz Directus-a:
 // Courses ne vraca ID PDF-a e-knjige, a lekcije daje samo upisanim ucenicima
@@ -73,7 +73,10 @@ export const LESSON_ERROR = {
 
 /** Objavljeni kursevi (javno). */
 export async function getCourses() {
-    const courses = await apiRequest<CourseListItem[]>("courses", "/courses", { cache: "no-store" });
+    const courses = await apiRequest<CourseListItem[]>("courses", "/courses", {
+        cache: "no-store",
+        isValid: Array.isArray,
+    });
 
     return [...courses].sort((a, b) => a.name.localeCompare(b.name, "sr"));
 }
@@ -85,6 +88,7 @@ export async function getCourse(courseId: string, previewSecret?: string) {
         return await apiRequest<CourseDetail>("courses", `/courses/${courseId}`, {
             cache: "no-store",
             headers: previewSecret ? { "X-Preview-Secret": previewSecret } : {},
+            isValid: (data) => hasArrays(data, "lessons"),
         });
     } catch (error) {
         if (error instanceof ApiError && (error.status === 404 || error.status === 400)) {
@@ -97,7 +101,10 @@ export async function getCourse(courseId: string, previewSecret?: string) {
 
 /** Sadrzaj lekcije: osoblje uvek, ucenik samo otkljucane lekcije svog kursa. */
 export function getLesson(lessonId: string) {
-    return apiRequest<LessonDetail>("courses", `/courses/lessons/${lessonId}`, { auth: true });
+    return apiRequest<LessonDetail>("courses", `/courses/lessons/${lessonId}`, {
+        auth: true,
+        isValid: (data) => hasArrays(data, "sections"),
+    });
 }
 
 export type CourseOption = {

@@ -32,7 +32,7 @@ export type PendingPayment = {
 
 /** Admin i profesor. */
 export function getPendingPayments() {
-    return apiRequest<PendingPayment[]>("payments", "/payments/pending", { auth: true });
+    return apiRequest<PendingPayment[]>("payments", "/payments/pending", { auth: true, isValid: Array.isArray });
 }
 
 /** Samo admin. */

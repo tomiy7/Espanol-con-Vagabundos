@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { AuthAlert, AuthCard, authButtonClass, authInputClass, authLinkClass } from "../../src/components/AuthCard";
-import { INVALID_TOKEN, resetPassword } from "../../src/lib/api/auth";
+import { authErrorText, resetPassword } from "../../src/lib/api/auth";
 import { ApiError } from "../../src/lib/api/http";
 import { getPasswordProblems } from "../../src/lib/auth/password";
 
@@ -43,12 +43,13 @@ function ResetPassword() {
             await resetPassword(token, password, confirmPassword);
             setDone(true);
         } catch (err) {
-            if (err instanceof ApiError && err.code === INVALID_TOKEN) {
+            // Lozinka je vec proverena iznad po istim pravilima, pa 400 znaci neispravan link.
+            if (err instanceof ApiError && err.status === 400) {
                 setInvalidLink(true);
                 return;
             }
 
-            setError(err instanceof ApiError ? err.message : "Došlo je do greške. Pokušaj ponovo.");
+            setError(authErrorText(err));
         } finally {
             setLoading(false);
         }

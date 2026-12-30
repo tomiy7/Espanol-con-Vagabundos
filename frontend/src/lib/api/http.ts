@@ -2,7 +2,9 @@
 // Svi novi pozivi (placanja, moji kursevi, lekcije, progres) idu preko apiRequest.
 
 import { getApiBaseUrl, type ApiService } from "./config";
-import { clearTokens, getAccessToken } from "../auth/tokens";
+import { REQUEST_TIMEOUT_MS } from "./timeout";
+import { refreshSession } from "../auth/session";
+import { clearTokens, getAccessToken, readStoredAccessToken } from "../auth/tokens";
 
 export class ApiError extends Error {
     /** HTTP status; 0 znaci da server nije dostupan. */
@@ -27,10 +29,18 @@ type ApiRequestOptions = Omit<RequestInit, "body" | "headers"> & {
     headers?: Record<string, string>;
     /** Dodaje "Authorization: Bearer <token>". */
     auth?: boolean;
+    /** Proverava oblik uspesnog odgovora; neispravan odgovor postaje ApiError umesto da obori stranu. */
+    isValid?: (data: unknown) => boolean;
 };
+
+/** Da li je odgovor objekat koji ima niz u svakom od navedenih polja. */
+export function hasArrays(data: unknown, ...keys: string[]) {
+    return keys.every((key) => Array.isArray((data as Record<string, unknown> | null)?.[key]));
+}
 
 const NETWORK_ERROR_MESSAGE = "Greška pri povezivanju sa serverom. Pokušaj ponovo.";
 const DEFAULT_ERROR_MESSAGE = "Došlo je do greške. Pokušaj ponovo.";
+const BAD_RESPONSE_MESSAGE = "Server je poslao neispravan odgovor. Pokušaj ponovo.";
 const NOT_LOGGED_IN_MESSAGE = "Potrebno je da se prijaviš.";
 
 // Auth/Payments vracaju { error, message }, Groups ProblemDetails { detail, code },
@@ -102,7 +112,7 @@ export async function apiRequest<T>(
     path: string,
     options: ApiRequestOptions = {}
 ): Promise<T> {
-    const { body, headers = {}, auth = false, ...init } = options;
+    const { body, headers = {}, auth = false, isValid, ...init } = options;
     const baseUrl = getApiBaseUrl(service);
 
     if (!baseUrl) {
@@ -115,33 +125,50 @@ export async function apiRequest<T>(
         requestHeaders["Content-Type"] = "application/json";
     }
 
+    let token: string | null = null;
+
     if (auth) {
-        const token = getAccessToken();
+        token = getAccessToken();
+
+        if (!token && readStoredAccessToken() && (await refreshSession())) {
+            token = getAccessToken();
+        }
 
         if (!token) {
             throw new ApiError(NOT_LOGGED_IN_MESSAGE, 401);
         }
-
-        requestHeaders.Authorization = `Bearer ${token}`;
     }
 
-    let response: Response;
+    async function send() {
+        if (token) {
+            requestHeaders.Authorization = `Bearer ${token}`;
+        }
 
-    try {
-        response = await fetch(`${baseUrl}${path}`, {
-            ...init,
-            headers: requestHeaders,
-            body: body === undefined ? undefined : JSON.stringify(body),
-        });
-    } catch {
-        throw new ApiError(NETWORK_ERROR_MESSAGE, 0);
+        try {
+            const response = await fetch(`${baseUrl}${path}`, {
+                ...init,
+                headers: requestHeaders,
+                body: body === undefined ? undefined : JSON.stringify(body),
+                signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+            });
+
+            return { response, data: await parseBody(response) };
+        } catch {
+            throw new ApiError(NETWORK_ERROR_MESSAGE, 0);
+        }
     }
 
-    const data = await parseBody(response);
+    let { response, data } = await send();
+
+    // Server je odbio token (npr. sat na racunaru kasni): obnovi sesiju i probaj jos jednom.
+    if (response.status === 401 && auth && (await refreshSession(token))) {
+        token = getAccessToken();
+        ({ response, data } = await send());
+    }
 
     if (!response.ok) {
-        // Token vise ne vazi: odjavi korisnika svuda na sajtu.
-        if (response.status === 401 && auth) {
+        // Ni nov token ne vazi: odjavi korisnika svuda na sajtu.
+        if (response.status === 401 && auth && readStoredAccessToken() === token) {
             clearTokens();
         }
 
@@ -151,6 +178,10 @@ export async function apiRequest<T>(
             data,
             getErrorCode(data)
         );
+    }
+
+    if (isValid && !isValid(data)) {
+        throw new ApiError(BAD_RESPONSE_MESSAGE, 502, data);
     }
 
     return data as T;

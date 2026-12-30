@@ -8,6 +8,9 @@ import { createGroup, type DayOfWeek } from "../../../src/lib/api/groups";
 
 type SlotForm = { dayOfWeek: DayOfWeek | ""; time: string; professorId: string };
 
+// Ista granica kao u Groups servisu.
+const MAX_WINDOW_DAYS = 90;
+
 const EMPTY_SLOTS: SlotForm[] = [
     { dayOfWeek: "Monday", time: "18:00", professorId: "" },
     { dayOfWeek: "Wednesday", time: "18:00", professorId: "" },
@@ -62,6 +65,11 @@ export default function CreateGroupForm({
         const days = Number(windowDays);
         if (!Number.isInteger(days) || days < 1) {
             setError("Rok za popunu grupe mora biti bar 1 dan.");
+            return;
+        }
+
+        if (days > MAX_WINDOW_DAYS) {
+            setError(`Rok za popunu grupe može biti najviše ${MAX_WINDOW_DAYS} dana.`);
             return;
         }
 

@@ -106,7 +106,7 @@ export default function ProfessorGroupPage() {
                         </ul>
 
                         <PlannedStartForm
-                            key={data.plannedStartAt ?? "none"}
+                            key={data.id}
                             group={data}
                             onSaved={group.reload}
                         />
@@ -132,7 +132,7 @@ export default function ProfessorGroupPage() {
                                     return (
                                         <li key={member.enrollmentId} className="flex flex-wrap items-center justify-between gap-2 py-3">
                                             <div className="min-w-0">
-                                                <p className="font-medium text-zinc-900">{name}</p>
+                                                <p className="break-words font-medium text-zinc-900">{name}</p>
                                                 {contact && (
                                                     <p className="break-all text-sm text-zinc-500">
                                                         {contact.phone ? (

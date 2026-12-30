@@ -51,7 +51,9 @@ export async function POST(req: Request) {
         );
     }
 
+    // Kraci rok nego u formi, da korisnik dobije ovu poruku.
     const res = await fetch("https://api.resend.com/emails", {
+        signal: AbortSignal.timeout(8_000),
         method: "POST",
         headers: {
             Authorization: `Bearer ${apiKey}`,
@@ -69,9 +71,9 @@ export async function POST(req: Request) {
                 <p>${escapeHtml(message).replace(/\n/g, "<br>")}</p>
             `,
         }),
-    });
+    }).catch(() => null);
 
-    if (!res.ok) {
+    if (!res?.ok) {
         return NextResponse.json(
             { message: "Slanje nije uspelo. Pokušaj ponovo kasnije." },
             { status: 502 }

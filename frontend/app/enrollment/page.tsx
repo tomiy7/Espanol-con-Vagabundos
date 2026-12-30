@@ -8,6 +8,7 @@ import { coursePriceLabel, formatRsd, getCourses, type CourseListItem } from "..
 import { ArrowLeftIcon, CheckIcon } from "../../src/components/icons";
 import ContactForm from "../ContactForm";
 import { useAuth } from "../../src/hooks/useAuth";
+import { isValidEmail } from "../../src/lib/auth/email";
 
 type Course = CourseListItem;
 
@@ -49,6 +50,7 @@ function EnrollmentContent() {
     const [selectedCourseId, setSelectedCourseId] = useState(requestedCourseId ?? "");
     const [selectedType, setSelectedType] = useState<EnrollmentType | "">("");
     const [partnerEmail, setPartnerEmail] = useState("");
+    const [partnerError, setPartnerError] = useState("");
     // Individualno i u paru: prijava ide kao poruka (kontakt forma), dok backend nema te tokove.
     const [showRequest, setShowRequest] = useState(false);
     const { user } = useAuth();
@@ -85,6 +87,12 @@ function EnrollmentContent() {
     );
 
     function handleContinue() {
+        if (selectedType === "pair" && !isValidEmail(partnerEmail.trim())) {
+            setPartnerError("Unesi ispravnu e-mail adresu osobe sa kojom želiš da učiš.");
+            document.getElementById("partner-email")?.focus();
+            return;
+        }
+
         setShowRequest(true);
     }
 
@@ -214,10 +222,15 @@ function EnrollmentContent() {
                                         type="email"
                                         autoComplete="email"
                                         value={partnerEmail}
-                                        onChange={(event) => { setPartnerEmail(event.target.value); setShowRequest(false); }}
+                                        onChange={(event) => { setPartnerEmail(event.target.value); setPartnerError(""); setShowRequest(false); }}
                                         placeholder="ime@email.com"
+                                        aria-invalid={Boolean(partnerError)}
+                                        aria-describedby="partner-email-error"
                                         className="mt-2 w-full max-w-md rounded-xl border border-zinc-300 bg-white px-4 py-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-purple-400 focus:ring-2 focus:ring-purple-100"
                                     />
+                                    {partnerError && (
+                                        <p id="partner-email-error" role="alert" className="mt-2 text-sm text-red-600">{partnerError}</p>
+                                    )}
                                 </>
                             )}
 

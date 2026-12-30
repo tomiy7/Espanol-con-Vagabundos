@@ -169,7 +169,7 @@ export default function AdminUsersPage() {
                         return (
                             <li key={user.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                                 <div className="min-w-0">
-                                    <p className="font-medium text-zinc-900">
+                                    <p className="break-words font-medium text-zinc-900">
                                         {getUserDisplayName(user)}
                                         <span className="font-normal text-zinc-500"> @{user.username}</span>
                                         {isMe && <span className="ml-2 text-xs font-semibold text-purple-600">(ti)</span>}

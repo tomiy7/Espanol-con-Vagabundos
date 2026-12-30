@@ -4,10 +4,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../src/hooks/useAuth";
+import { vagabundoName } from "../src/lib/vagabundoName";
 import { ChevronDownIcon, CloseIcon, MenuIcon } from "../src/components/icons";
 
 const navLinkClass =
-    "rounded-md px-1 py-1 text-zinc-800 underline-offset-[6px] decoration-2 decoration-zinc-900/40 transition hover:text-zinc-950 hover:underline aria-[current=page]:underline aria-[current=page]:decoration-zinc-900";
+    "shrink-0 rounded-md px-1 py-1 text-zinc-800 underline-offset-[6px] decoration-2 decoration-zinc-900/40 transition hover:text-zinc-950 hover:underline aria-[current=page]:underline aria-[current=page]:decoration-zinc-900";
 
 const menuItemClass =
     "block w-full px-4 py-2.5 text-left text-sm text-zinc-700 transition hover:bg-sun focus-visible:bg-sun";
@@ -87,32 +88,7 @@ export default function Header() {
         }
     }
 
-    function getVagabundoName() {
-        const name =
-            user?.firstName ||
-            user?.username ||
-            "Moj nalog";
-
-        const gender = user?.gender?.trim().toLowerCase();
-
-        if (
-            gender === "female" ||
-            gender === "žensko" ||
-            gender === "zensko"
-        ) {
-            return `Vagabunda ${name}`;
-        }
-
-        if (
-            gender === "male" ||
-            gender === "muško" ||
-            gender === "musko"
-        ) {
-            return `Vagabundo ${name}`;
-        }
-
-        return name;
-    }
+    const displayName = vagabundoName(user, "Moj nalog");
 
     function currentFor(href: string) {
         return pathname === href || pathname.startsWith(`${href}/`) ? "page" : undefined;
@@ -120,11 +96,11 @@ export default function Header() {
 
     return (
         <header ref={headerRef} className="sticky top-0 z-40 w-full border-b border-zinc-900/10 bg-lavender">
-            <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
+            <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5 sm:gap-3 md:gap-4 md:px-6">
 
                 <Link
                     href="/"
-                    className="font-brand text-[26px] leading-none tracking-wide text-ink transition hover:text-zinc-900 sm:text-[30px]"
+                    className="font-brand text-[26px] leading-none tracking-wide text-ink transition hover:text-zinc-900 sm:shrink-0 sm:whitespace-nowrap sm:text-[26px] md:text-[30px]"
                 >
                     Español con Vagabundos
                 </Link>
@@ -140,7 +116,7 @@ export default function Header() {
                     Meni
                 </button>
 
-                <nav aria-label="Glavna navigacija" className="hidden items-center gap-5 whitespace-nowrap text-[15px] font-medium sm:flex">
+                <nav aria-label="Glavna navigacija" className="hidden min-w-0 items-center gap-1 whitespace-nowrap text-[15px] font-medium sm:flex md:gap-3 lg:gap-5">
 
                     <Link
                         href="/#o-nama"
@@ -163,14 +139,14 @@ export default function Header() {
                     </Link>
 
                     {loading ? null : isAuthenticated ? (
-                        <div ref={menuRef} className="relative">
+                        <div ref={menuRef} className="relative min-w-0">
 
                             <button
                                 type="button"
                                 onClick={() => setIsMenuOpen(!isMenuOpen)}
                                 aria-expanded={isMenuOpen}
                                 aria-controls="account-menu"
-                                className="flex items-center gap-2 rounded-full bg-white/70 py-1.5 pl-3 pr-2.5 text-zinc-800 transition hover:bg-white"
+                                className="flex max-w-full items-center gap-2 rounded-full bg-white/70 py-1.5 pl-3 pr-2.5 text-zinc-800 transition hover:bg-white"
                             >
                                 <svg
                                     xmlns="http://www.w3.org/2000/svg"
@@ -182,7 +158,7 @@ export default function Header() {
                                     <path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0 2c-5.33 0-8 2.67-8 6v2h16v-2c0-3.33-2.67-6-8-6Z" />
                                 </svg>
 
-                                <span className="truncate">{getVagabundoName()}</span>
+                                <span className="min-w-0 truncate">{displayName}</span>
 
                                 <ChevronDownIcon className={`h-4 w-4 shrink-0 transition-transform ${isMenuOpen ? "rotate-180" : ""}`} />
                             </button>
@@ -242,7 +218,7 @@ export default function Header() {
 
                             <Link
                                 href="/register"
-                                className="rounded-full bg-zinc-900 px-4 py-2 text-white transition hover:bg-zinc-700"
+                                className="shrink-0 rounded-full bg-zinc-900 px-4 py-2 text-white transition hover:bg-zinc-700"
                             >
                                 Registracija
                             </Link>
@@ -271,7 +247,7 @@ export default function Header() {
 
                     {loading ? null : isAuthenticated ? (
                         <>
-                            <p className="px-3 pb-1 pt-2 text-sm text-zinc-600">{getVagabundoName()}</p>
+                            <p className="break-words px-3 pb-1 pt-2 text-sm text-zinc-600">{displayName}</p>
                             <Link href="/my-account" onClick={closeMobile} aria-current={currentFor("/my-account")} className={mobileLinkClass}>
                                 Moj nalog
                             </Link>

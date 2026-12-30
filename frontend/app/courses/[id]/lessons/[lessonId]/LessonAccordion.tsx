@@ -218,7 +218,7 @@ export default function LessonAccordion({
         markSectionIncomplete,
     } = useLessonProgress(courseId, lessonSections);
 
-    const { state: accessState, isLocked } = useCourseAccess(courseId);
+    const { state: accessState, isLocked, canSeeLessons } = useCourseAccess(courseId);
 
     const currentIndex = lessons.findIndex((lesson) => lesson.id === currentLessonId);
     // Sadrzaj trazimo tek kad znamo da je lekcija otkljucana; server svakako proverava pristup.
@@ -248,6 +248,18 @@ export default function LessonAccordion({
         totalCount: 0,
         percentage: 0,
     };
+
+    if (!canSeeLessons) {
+        return (
+            <div className="flex flex-col gap-4">
+                {accessState.kind === "loading" && <p className="text-sm text-zinc-500">Učitavanje…</p>}
+                {accessState.kind === "error" && (
+                    <p className="text-sm text-zinc-500">Pristup lekcijama trenutno ne može da se proveri. Osveži stranicu.</p>
+                )}
+                <CourseAccessBanner state={accessState} courseId={courseId} totalLessons={lessons.length} />
+            </div>
+        );
+    }
 
     return (
         <div className="flex flex-col gap-4">

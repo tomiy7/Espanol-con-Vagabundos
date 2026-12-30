@@ -5,12 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../src/hooks/useAuth";
+import { vagabundoName } from "../../src/lib/vagabundoName";
 import { getMe, type MeResponse } from "../../src/lib/api/auth";
 import { ApiError } from "../../src/lib/api/http";
 
 export default function MyAccountPage() {
     const router = useRouter();
-    const { isAuthenticated, loading: authLoading, logout } = useAuth();
+    const { user: authUser, isAuthenticated, loading: authLoading, logout } = useAuth();
     const [user, setUser] = useState<MeResponse | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -53,14 +54,6 @@ export default function MyAccountPage() {
         return () => { isMounted = false; };
     }, [authLoading, isAuthenticated, router]);
 
-    function getVagabundoName() {
-        const name = user?.firstName || user?.username || "";
-        const gender = user?.gender?.trim().toLowerCase();
-        if (["female", "žensko", "zensko"].includes(gender || "")) return `Vagabunda ${name}`;
-        if (["male", "muško", "musko"].includes(gender || "")) return `Vagabundo ${name}`;
-        return name;
-    }
-
     function handleLogout() {
         logout();
         router.push("/");
@@ -85,8 +78,8 @@ export default function MyAccountPage() {
         <main className="flex-1 bg-mist">
             <section className="bg-sky">
                 <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 sm:py-14 md:flex-row md:items-center md:justify-between">
-                    <div>
-                        <h1 className="text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl">Zdravo{user ? `, ${getVagabundoName()}` : ""}! 👋</h1>
+                    <div className="min-w-0">
+                        <h1 className="break-words text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl">Zdravo{authUser ? `, ${vagabundoName(authUser)}` : ""}! 👋</h1>
                         <p className="mt-3 max-w-2xl text-zinc-700">Ovde pratiš svoje prijave za kurseve i aktivnosti na njima.</p>
                     </div>
                     <Link href="/courses" className="inline-flex w-fit items-center justify-center rounded-full bg-zinc-900 px-6 py-3 font-medium text-white transition hover:bg-zinc-700">

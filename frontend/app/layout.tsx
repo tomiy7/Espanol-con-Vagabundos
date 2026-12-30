@@ -4,7 +4,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import Header from "./Header";
 import Footer from "./Footer";
-import { SITE_URL } from "../src/lib/siteUrl";
+import { SITE_URL, TITLE_TEMPLATE } from "../src/lib/siteUrl";
 
 // Poppins je font koji globals.css vec trazi (--font-poppins)
 const poppins = Poppins({
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
         // Pocetna (i sve strane bez svog naslova)
         default: "Español con Vagabundos",
         // Ostale strane: "Prijava | Español con Vagabundos"
-        template: "%s | Español con Vagabundos",
+        template: TITLE_TEMPLATE,
     },
     description: "Online kursevi španskog jezika za početnike, uživo preko Zoom-a: grupno, u paru ili individualno.",
     // Slika za pregled linka je app/opengraph-image.jpg (Next je sam dodaje).

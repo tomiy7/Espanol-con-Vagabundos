@@ -1,0 +1,26 @@
+{
+  "name": "espanol-con-vagabundos",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tomiy7/Espanol-con-Vagabundos.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/tomiy7/Espanol-con-Vagabundos/issues"
+  },
+  "homepage": "https://github.com/tomiy7/Espanol-con-Vagabundos#readme",
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12"
+  }
+}

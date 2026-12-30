@@ -58,7 +58,23 @@ export default function CourseLessonsList({
     } = useLessonProgress(courseId, lessonSections);
 
     const isLoading = loading;
-    const { state: accessState, isLocked } = useCourseAccess(courseId);
+    const { state: accessState, isLocked, canSeeLessons } = useCourseAccess(courseId);
+
+    if (!canSeeLessons) {
+        return (
+            <div className="flex flex-col gap-4">
+                <h2 className="mb-0 mt-2 text-2xl font-semibold text-zinc-900">
+                    Šta te očekuje na kursu?
+                </h2>
+
+                {accessState.kind === "loading" && <p className="text-sm text-zinc-500">Učitavanje…</p>}
+                {accessState.kind === "error" && (
+                    <p className="text-sm text-zinc-500">Pristup lekcijama trenutno ne može da se proveri. Osveži stranicu.</p>
+                )}
+                <CourseAccessBanner state={accessState} courseId={courseId} totalLessons={lessons.length} />
+            </div>
+        );
+    }
 
     return (
         <div className="flex flex-col gap-4">

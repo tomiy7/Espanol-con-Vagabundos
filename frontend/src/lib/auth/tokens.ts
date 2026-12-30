@@ -50,16 +50,45 @@ export function getTokenExpiresAt(payload: JwtPayload): number | null {
     return typeof payload.exp === "number" ? payload.exp * 1000 : null;
 }
 
-export function readStoredAccessToken(): string | null {
+function readStored(key: string): string | null {
     if (typeof window === "undefined") {
         return null;
     }
 
     try {
-        return window.localStorage.getItem(ACCESS_TOKEN_KEY);
+        return window.localStorage.getItem(key);
     } catch {
         return null;
     }
+}
+
+export function readStoredAccessToken(): string | null {
+    return readStored(ACCESS_TOKEN_KEY);
+}
+
+export function readStoredRefreshToken(): string | null {
+    return readStored(REFRESH_TOKEN_KEY);
+}
+
+export type AuthTokens = {
+    accessToken: string;
+    refreshToken: string;
+};
+
+/** Da li je odgovor servera zaista par tokena (a ne npr. prazan objekat). */
+export function isTokenPair(data: unknown): data is AuthTokens {
+    const pair = data as Partial<AuthTokens> | null;
+
+    return (
+        typeof pair?.accessToken === "string" &&
+        typeof pair.refreshToken === "string" &&
+        pair.refreshToken !== "" &&
+        decodeJwtPayload(pair.accessToken) !== null
+    );
+}
+
+export function notifyAuthChange() {
+    window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
 }
 
 /** Vraca token samo ako je ispravan i nije istekao. */
@@ -88,7 +117,7 @@ export function getAccessToken(): string | null {
 export function setTokens(accessToken: string, refreshToken: string) {
     window.localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
     window.localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
-    window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
+    notifyAuthChange();
 }
 
 export function clearTokens() {
@@ -98,5 +127,5 @@ export function clearTokens() {
 
     window.localStorage.removeItem(ACCESS_TOKEN_KEY);
     window.localStorage.removeItem(REFRESH_TOKEN_KEY);
-    window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
+    notifyAuthChange();
 }

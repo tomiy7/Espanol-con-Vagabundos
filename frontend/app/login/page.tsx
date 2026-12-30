@@ -3,61 +3,45 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { EMAIL_NOT_CONFIRMED } from "../../src/lib/api/auth";
+import { authErrorText, EMAIL_NOT_CONFIRMED, login } from "../../src/lib/api/auth";
+import { ApiError } from "../../src/lib/api/http";
+import { setTokens } from "../../src/lib/auth/tokens";
 import { ResendConfirmationButton } from "../../src/components/ResendConfirmationButton";
 import { AuthAlert, AuthCard, authButtonClass, authInputClass, authLinkClass } from "../../src/components/AuthCard";
 
 export default function LoginPage() {
     const router = useRouter();
-    const [form, setForm] = useState({ identifier: "", password: "" });
+    // Polja nisu kontrolisana (bez value): tekst upisan pre nego sto se JavaScript ucita ostaje sacuvan.
+    const [identifier, setIdentifier] = useState("");
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
     // Lozinka je tacna, ali mejl jos nije potvrdjen (403 EMAIL_NOT_CONFIRMED)
     const [notConfirmed, setNotConfirmed] = useState(false);
 
-    function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
-        setForm({ ...form, [e.target.name]: e.target.value });
-    }
-
-    async function handleSubmit(e: React.FormEvent) {
+    async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
         e.preventDefault();
+
+        const data = new FormData(e.currentTarget);
+        const enteredIdentifier = String(data.get("identifier") ?? "").trim();
+
+        setIdentifier(enteredIdentifier);
         setError("");
         setNotConfirmed(false);
         setLoading(true);
 
         try {
-            const res = await fetch(
-                `${process.env.NEXT_PUBLIC_AUTH_URL}/auth/login`,
-                {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(form),
-                }
-            );
+            const tokens = await login(enteredIdentifier, String(data.get("password") ?? ""));
 
-            const data = await res.json().catch(() => null);
-
-            if (res.status === 403 && data?.error === EMAIL_NOT_CONFIRMED) {
-                setNotConfirmed(true);
-                return;
-            }
-
-            if (!res.ok) {
-                setError(
-                    data?.message || "Pogrešno korisničko ime ili lozinka"
-                );
-                return;
-            }
-
-            localStorage.setItem("accessToken", data.accessToken);
-            localStorage.setItem("refreshToken", data.refreshToken);
-
-
-            window.dispatchEvent(new Event("auth-change"));
-
+            setTokens(tokens.accessToken, tokens.refreshToken);
             router.push("/");
-        } catch {
-            setError("Greška pri povezivanju sa serverom");
+        } catch (err) {
+            if (err instanceof ApiError && err.code === EMAIL_NOT_CONFIRMED) {
+                setNotConfirmed(true);
+            } else if (err instanceof ApiError && err.status === 401) {
+                setError("Pogrešno korisničko ime ili lozinka.");
+            } else {
+                setError(authErrorText(err));
+            }
         } finally {
             setLoading(false);
         }
@@ -73,8 +57,8 @@ export default function LoginPage() {
                         Tvoja email adresa još nije potvrđena. Klikni na link
                         iz mejla koji smo ti poslali posle registracije.
                     </p>
-                    {form.identifier.includes("@") ? (
-                        <ResendConfirmationButton email={form.identifier} />
+                    {identifier.includes("@") ? (
+                        <ResendConfirmationButton email={identifier} />
                     ) : (
                         <p>
                             Za novi link upiši svoju email adresu (umesto
@@ -93,8 +77,6 @@ export default function LoginPage() {
                         id="identifier"
                         name="identifier"
                         autoComplete="username"
-                        value={form.identifier}
-                        onChange={handleChange}
                         className={authInputClass}
                         required
                     />
@@ -114,8 +96,6 @@ export default function LoginPage() {
                         name="password"
                         type="password"
                         autoComplete="current-password"
-                        value={form.password}
-                        onChange={handleChange}
                         className={authInputClass}
                         required
                     />

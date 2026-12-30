@@ -49,6 +49,7 @@ async function getHomepage(version?: string): Promise<Homepage> {
             `${getApiBaseUrl("directus")}/items/homepage${draft ? `?version=${encodeURIComponent(draft)}` : ""}`,
             {
                 cache: "no-store",
+                signal: AbortSignal.timeout(5_000),
                 headers: draft ? { Authorization: `Bearer ${token}` } : {},
             }
         );

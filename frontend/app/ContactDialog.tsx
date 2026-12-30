@@ -1,28 +1,51 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ContactForm from "./ContactForm";
 import { CloseIcon } from "../src/components/icons";
 
+const FOCUSABLE =
+    'a[href], button:not(:disabled), input:not([tabindex="-1"]):not(:disabled), textarea:not(:disabled)';
+
 export default function ContactDialog() {
     const [isOpen, setIsOpen] = useState(false);
+    const dialogRef = useRef<HTMLDivElement>(null);
+    const triggerRef = useRef<HTMLButtonElement>(null);
 
     useEffect(() => {
         if (!isOpen) return;
 
-        function handleEscape(event: KeyboardEvent) {
+        const trigger = triggerRef.current;
+
+        function handleKey(event: KeyboardEvent) {
             if (event.key === "Escape") {
                 setIsOpen(false);
+                return;
             }
+
+            if (event.key !== "Tab" || !dialogRef.current) return;
+
+            // Tab kruzi samo kroz modal. Fokus pomeramo sami, jer Safari Tabom preskace dugmad.
+            event.preventDefault();
+
+            const items = [...dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
+            const index = items.indexOf(document.activeElement as HTMLElement);
+            const next = event.shiftKey
+                ? (index <= 0 ? items.length : index) - 1
+                : (index + 1) % items.length;
+
+            items[next]?.focus();
         }
 
-        document.addEventListener("keydown", handleEscape);
+        dialogRef.current?.focus();
+        document.addEventListener("keydown", handleKey);
         document.body.style.overflow = "hidden";
 
         return () => {
-            document.removeEventListener("keydown", handleEscape);
+            document.removeEventListener("keydown", handleKey);
             document.body.style.overflow = "";
+            trigger?.focus();
         };
     }, [isOpen]);
 
@@ -31,6 +54,7 @@ export default function ContactDialog() {
             <span className="text-sm text-zinc-800">
                 Imaš pitanje za nas?{" "}
                 <button
+                    ref={triggerRef}
                     type="button"
                     onClick={() => setIsOpen(true)}
                     className="font-semibold underline underline-offset-4 transition hover:text-zinc-950"
@@ -49,10 +73,12 @@ export default function ContactDialog() {
                     }}
                 >
                     <div
+                        ref={dialogRef}
+                        tabIndex={-1}
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby="contact-title"
-                        className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-lavender p-7 shadow-2xl sm:p-9"
+                        className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-lavender p-7 shadow-2xl outline-none sm:p-9"
                     >
                         <button
                             type="button"

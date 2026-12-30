@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { getCourse } from "../../../src/lib/api/courses";
+import { TITLE_TEMPLATE } from "../../../src/lib/siteUrl";
 
 // Naslov taba = ime kursa (dinamicki, nista hardkodirano)
 export async function generateMetadata({
@@ -13,9 +14,9 @@ export async function generateMetadata({
     try {
         const course = await getCourse(id);
 
-        return { title: course?.name ?? "Kurs" };
+        return { title: { default: course?.name ?? "Kurs", template: TITLE_TEMPLATE } };
     } catch {
-        return { title: "Kurs" };
+        return { title: { default: "Kurs", template: TITLE_TEMPLATE } };
     }
 }
 

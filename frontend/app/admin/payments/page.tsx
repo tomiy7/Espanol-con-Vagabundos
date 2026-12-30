@@ -121,7 +121,7 @@ export default function AdminPaymentsPage() {
                                 className="flex flex-col gap-4 rounded-2xl border border-zinc-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between"
                             >
                                 <div className="min-w-0">
-                                    <p className="font-semibold text-zinc-900">
+                                    <p className="break-words font-semibold text-zinc-900">
                                         {directory.data?.userName(payment.userId) ?? "Učitavanje..."}
                                     </p>
                                     {user && (
