@@ -351,6 +351,16 @@ public class Group : AggregateRoot
         AddDomainEvent(new GroupDissolved(Id, formerMembers));
     }
 
+    // Osoblje zatvara praznu otvorenu grupu (npr. svi su premesteni u drugu), da ne bi drzala
+    // termine profesora i stajala u listi. Grupa sa clanovima se ovako ne zatvara.
+    public void CloseEmpty()
+    {
+        if (Type != GroupType.Group || _members.Count > 0)
+            throw new GroupsDomainException("Only an open group without members can be closed.");
+
+        Dissolve();
+    }
+
     // Zatvaranje grupe. Poziva se (1) automatski kad svi clanovi koji nisu otkazali
     // zavrse kurs (CourseCompletedHandler), ili (2) rucno od admina/profesora
     // (CompleteGroupHandler). Samo Active grupa moze da se zavrsi - Forming/Ready
