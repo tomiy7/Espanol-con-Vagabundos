@@ -54,15 +54,15 @@ public sealed class CourseProgress(ProgressDbContext db, ICourseRepository cours
             .Where(c => c.EnrollmentId == enrollmentId && c.SectionId == sectionId)
             .ExecuteDeleteAsync(cancellationToken);
 
-    // Kurs je zavrsen kad je sve oznaceno i kad je pocela poslednja nedelja. Bez drugog uslova bi
+    // Kurs je zavrsen kad je sve oznaceno i kad je poslednja nedelja prosla. Bez drugog uslova bi
     // ucenik "zavrsio" kurs ciji se sadrzaj jos dodaje, a to se ne vraca i pokrece rok za pristup.
     // Kurs bez trajanja zatvara osoblje.
-    public static bool IsCourseCompleted(CourseProgressDto progress, CourseAccess access, int durationWeeks) =>
+    public static bool IsCourseCompleted(CourseProgressDto progress, CourseAccess access, int? durationWeeks) =>
         access.Status == ActiveStatus
-        && durationWeeks > 0 && access.CourseWeek >= durationWeeks
+        && durationWeeks > 0 && access.CourseWeek > durationWeeks
         && progress.TotalSections > 0 && progress.CompletedSections == progress.TotalSections;
 
-    // Zove se i pri citanju: ko sve oznaci ranije, zavrsava kad u poslednjoj nedelji otvori kurs.
+    // Zove se i pri citanju: ko sve oznaci ranije, zavrsava kad posle poslednje nedelje otvori kurs.
     // Zapis i poruka za Groups se snimaju zajedno, jednom po upisu.
     public async Task<CourseProgressDto> CompleteIfDoneAsync(
         Course course, CourseAccess access, Guid userId, CancellationToken cancellationToken)
