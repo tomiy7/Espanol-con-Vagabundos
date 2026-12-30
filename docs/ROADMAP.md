@@ -53,7 +53,8 @@ Poslednja izmena: 2026-11-27
 - **Service-to-service autentikacija.** Notifications i Groups sada čitaju korisnike iz Auth-a statičkim
   admin tokenom (`AUTH_SERVICE_ADMIN_TOKEN`) koji ističe za 30 minuta. Posle toga mejlovi i imena prestaju
   da rade. **Blokira produkciju.**
-- Rate limit (pogađanje tokena pozivnica, spam upisa) i ograničenje veličine zahteva.
+- ✅ Rate limit na prijavi, registraciji i mejlovima naloga; ograničenje veličine zahteva (Caddy, 1 MB).
+- Rate limit za pozivnice i upise.
 - JWT sa issuer/audience (TODO u Groups `Program.cs`), eventualno RS256.
 
 ### 3. Otvorena poslovna pitanja (prvo dogovor, pa kod)
@@ -67,8 +68,8 @@ Poslednja izmena: 2026-11-27
 - Courses: ukloniti neiskorišćen AutoMapper.
 
 ### 5. Deploy
-- Migracije u produkciji kao eksplicitan korak (sada se same primenjuju samo u Development).
-- Hosting, čuvanje tajni (ne `.env` na serveru), backup baza, HTTPS.
+- ✅ `docker-compose.prod.yml` + Caddy (jedan domen, HTTPS), migracije kao poseban korak, skripta za kopije: [DEPLOYMENT.md](DEPLOYMENT.md).
+- Izbor servera i domena, kopija van servera, praćenje rada.
 - Pravi mejl: sopstveni domen, SPF/DKIM/DMARC, provajder (npr. Brevo, Amazon SES), `FRONTEND_BASE_URL`.
   U kodu se ništa ne menja, samo podešavanja (`SMTP_*`).
 
