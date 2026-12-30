@@ -37,6 +37,8 @@ public interface IPlanPaymentQueries
 {
     // Sve neplacene uplate kursa sa rokom pre now, najstariji rok prvi.
     Task<List<OverduePayment>> GetOverdueAsync(DateTime now, Guid? courseId, Guid? groupId, CancellationToken cancellationToken);
+    // null = uplata ne postoji ili nema plan (e-knjiga).
+    Task<Guid?> GetPlanIdAsync(Guid paymentId, CancellationToken cancellationToken);
     Task<List<Payment>> GetByPlanAsync(Guid planId, CancellationToken cancellationToken);
     Task<List<Payment>> GetByPlansAsync(IReadOnlyCollection<Guid> planIds, CancellationToken cancellationToken);
 }

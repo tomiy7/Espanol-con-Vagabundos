@@ -44,6 +44,9 @@ public class PaymentRepository : RepositoryBase<Payment>, IPaymentRepository, IP
             .Select(x => new OverduePayment(x.payment, x.GroupId)).ToListAsync(cancellationToken);
     }
 
+    public Task<Guid?> GetPlanIdAsync(Guid paymentId, CancellationToken cancellationToken) =>
+        _db.Payments.AsNoTracking().Where(p => p.Id == paymentId).Select(p => p.PlanId).FirstOrDefaultAsync(cancellationToken);
+
     public Task<List<Payment>> GetByPlanAsync(Guid planId, CancellationToken cancellationToken) =>
         _db.Payments.Where(p => p.PlanId == planId).ToListAsync(cancellationToken);
 
