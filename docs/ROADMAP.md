@@ -40,7 +40,8 @@ Poslednja izmena: 2026-11-27
    rokovi od datuma prvog časa (pomeraju se za neplaćene), blaga strogost (zakasnela = oznaka za osoblje),
    PDF na zahtev u izgledu Naloga za uplatu (Obrazac 1) + NBS IPS QR, testovi, CI, compose.
    Pravila su podešavanja, ne konstante u kodu.
-   Akcije/popusti (po datumima) i kasnije paketi u Payments-u; unose ih profesor i admin.
+   **3c ✅** akcije po datumima (unose ih profesor i admin), `GET /pricing/quote` i preuzimanje e-knjige. Odluke čekaju potvrdu:
+   [specs/2026-12-30-promotions-and-ebook-design.md](superpowers/specs/2026-12-30-promotions-and-ebook-design.md). Paketi kasnije.
 4. ✅ **Profesori ≈ admin u Groups-u** — ručno zatvaranje grupe, izmena dodeljenog termina i audit log i za profesore.
 5. ✅ **Courses: progres** (`/progress/...`) i `CourseCompleted`. Odluke čekaju potvrdu:
    [specs/2026-12-30-server-progress-design.md](superpowers/specs/2026-12-30-server-progress-design.md).

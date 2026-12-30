@@ -68,6 +68,11 @@ services:
       - Jwt__Secret=${JWT_SECRET}
       # Courses pita Groups da li ucenik sme da otvori lekciju (GET /enrollments/access).
       - GroupsService__BaseUrl=http://groups.api:8080
+      # E-knjiga: Payments kaze da li je placena, a PDF se cita iz Directus-a. Token je staticki token
+      # Directus korisnika koji sme da cita fajlove; prazan = preuzimanje vraca 503.
+      - PaymentsService__BaseUrl=http://payments.api:8080
+      - Directus__BaseUrl=http://directus:8055
+      - Directus__Token=${COURSES_DIRECTUS_TOKEN:-}
       # Zavrsen kurs javlja Groups-u preko RabbitMQ-a.
       - RabbitMq__HostName=rabbitmq
       - RabbitMq__UserName=${RABBITMQ_USER:-coursesite}

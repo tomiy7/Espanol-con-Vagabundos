@@ -267,7 +267,30 @@ Zato ovaj upis radi samo ako je u `.env` popunjen `AUTH_SERVICE_ADMIN_TOKEN` (ba
 - Odgovor: `paymentId, referenceNumber, amount, currency, qrCodeImageBase64` (PNG), `uplatnicaPdfBase64`.
 - `409 ALREADY_OWNED` · `400 INVALID_PAYMENT` (nije u prodaji) · `404 COURSE_NOT_FOUND`.
 
-Kurs uključuje e-knjigu. 🔜 Preuzimanje fajla još ne postoji.
+Kurs uključuje e-knjigu.
+
+**Preuzimanje:** `GET /courses/{courseId}/ebook` (adresa za Courses, prijavljen) → PDF. Kao i za uplatnicu, treba `fetch` → `blob()`.
+
+- Smeju: ko ima potvrđenu uplatu za e-knjigu, polaznik sa bar jednom plaćenom ratom, i osoblje. Ne ističe sa pristupom lekcijama.
+- Dugme prikazati po `GET /payments/ebook-access?courseId=` → `{ hasAccess }`.
+- `403 NO_EBOOK_ACCESS` · `404 EBOOK_NOT_FOUND` · `503 ACCESS_CHECK_UNAVAILABLE` / `EBOOK_UNAVAILABLE` (pokušati ponovo).
+
+### Akcije
+
+- **Cena na sajtu:** `GET /pricing/quote?courseId=&type=` (javno, adresa za Payments), `type`: `Individual` · `Pair` · `Group` · `Ebook`.
+  Vraća `courseId, type, currency, listPrice, discount, total, promotion: { name, percent, endsAt } | null`. Kad cena nije uneta,
+  `listPrice` i `total` su `null`. Precrtana cena je `listPrice`, a prikazuje se samo kad je `discount > 0`.
+- Popust se računa samo na serveru. Uplatnica za kurs koristi akciju koja važi **kad osoblje potvrdi grupu**, ne kad se učenik upiše:
+  uz cenu napisati da važi za grupe potvrđene do kraja akcije.
+- Neplaćena uplatnica za e-knjigu zadržava stari iznos; za novu cenu je poništiti pa zatražiti ponovo.
+
+| Ruta (osoblje) | Napomena |
+|---|---|
+| `GET /payments/promotions` | `id, name, percent, courseId, type, startsAt, endsAt, endedAt, status, createdByUserId, createdAt`. Status: `Scheduled` · `Active` · `Ended` |
+| `POST /payments/promotions` | `{ name, percent, courseId?, type?, startsAt?, endsAt }` → `201`. `percent` 1–90. Bez kursa ili tipa = za sve, bez početka = odmah |
+| `POST /payments/promotions/{id}/end` | Prekida akciju, `204`. Izmene nema: prekinuti i uneti novu |
+
+`endsAt` nije uključen, a datum bez vremena je ponoć po UTC. Za „do 10. januara uključivo“ poslati ponoć 11. januara po lokalnom vremenu, sa zonom.
 
 ---
 
@@ -402,7 +425,7 @@ Kurs uključuje e-knjigu. 🔜 Preuzimanje fajla još ne postoji.
   3 dana od danas. Može samo za poslednju uplatnicu te rate; ne može za plaćenu ratu, otkazan plan ni e-knjigu.
 - Kašnjenje: `paymentId, planId, userId, courseId, groupId, fullName, email, phone, installmentNumber, amount, currency,
   referenceNumber, dueAt, daysOverdue, reminderSentAt`. Kontakt je `null` kad Auth ne odgovara.
-- Audit `action`: `ConfirmPayment` · `CancelPayment` · `ReissuePayment` · `ChangePlanKind` · `ResolveReview`.
+- Audit `action`: `ConfirmPayment` · `CancelPayment` · `ReissuePayment` · `ChangePlanKind` · `ResolveReview` · `CreatePromotion` · `EndPromotion`.
 - `needsReview`: nešto je plaćeno, a upis je otkazan ili grupa rasformirana, ili je plaćena uplatnica koja više ne važi.
   Osoblje odlučuje i upisuje odluku.
 - **Plaćena stara uplatnica:** osoblje je normalno potvrđuje (`confirm`). Nove uplatnice koje bi naplatile isto tada se same
@@ -450,6 +473,8 @@ Dva oblika. `getErrorCode` u `http.ts` već čita oba:
 | `ENROLLMENT_NOT_FOUND` · `GROUP_NOT_FOUND` · `PAYMENT_NOT_FOUND` · `PLAN_NOT_FOUND` | Traženi podatak ne postoji. |
 | `ALREADY_OWNED` | Već imaš ovu e-knjigu ili kurs. |
 | `INVALID_PAYMENT` · `COURSE_PAYMENT_IS_AUTOMATIC` | E-knjiga nije u prodaji. · Uplatnica za kurs stiže sama. |
+| `NO_EBOOK_ACCESS` · `EBOOK_NOT_FOUND` · `EBOOK_UNAVAILABLE` | E-knjiga nije plaćena. · E-knjiga još nije postavljena. · E-knjiga trenutno nije dostupna, pokušaj ponovo. |
+| `INVALID_PROMOTION` · `CANNOT_END_PROMOTION` · `PROMOTION_NOT_FOUND` | Proveri naziv, procenat i datume. · Akcija je već završena. · Akcija ne postoji. |
 | `NO_PAYMENT_SLIP` · `PAYMENT_SLIPS_UNAVAILABLE` | Uplata je već plaćena ili poništena. · Uplatnice trenutno nisu dostupne. |
 | `PLAN_HAS_PAYMENTS` · `CANNOT_CHANGE_PLAN` | Deo je već plaćen, javi se školi. · Način plaćanja više ne može da se menja. |
 | `CANNOT_CONFIRM` · `CANNOT_RESOLVE_REVIEW` · `CANNOT_REISSUE` | Uplata je već potvrđena. · Odluka ne može da se sačuva. · Ova rata ne može ponovo da se izda. |
@@ -491,7 +516,8 @@ API deo svih scenarija prošao je 2026-12-29 na čistom okruženju. Ekrane na fr
 - [ ] **Premeštanje:** 4 + 3 → premestiti jednog → učenik ima isti upis i istu uplatnicu, sa rokom po novoj grupi, i mejl o novim terminima.
 - [ ] **Mejl o uplati:** datum grupe → uplatnica sa PDF-om u Mailpit-u → promena načina plaćanja → stiže „Nova uplatnica“.
 - [ ] **Ponovno izdavanje:** osoblje poništi ratu → `reissue` → učenik vidi novu uplatu i dobija mejl.
-- [ ] **E-knjiga:** dva klika vraćaju istu uplatu; polaznik koji ima kurs dobija `ALREADY_OWNED`.
+- [ ] **E-knjiga:** dva klika vraćaju istu uplatu; polaznik koji ima kurs dobija `ALREADY_OWNED`. Pre potvrde uplate preuzimanje vraća `403`, posle potvrde PDF.
+- [ ] **Akcija:** uneti 20% → `quote` i nova uplatnica pokazuju popust; prekinuti → nova cena je puna, stara uplatnica ista.
 - [ ] **Prava:** polaznik na `/admin` i `/professor`, tuđa uplatnica → `404`, potvrda uplate kao polaznik → `403`.
 - [ ] **Pad servisa:** `docker compose stop payments.api` → jasna poruka i „pokušaj ponovo“, bez odjave.
 
@@ -506,7 +532,7 @@ Za demo postoji i `docs/DEMO-CHECKLIST.md` na grani fronta.
 - API je na `https://domen/api/...`, pa su sve četiri `NEXT_PUBLIC_*_URL` adrese servisa `https://domen/api`. Nema CORS-a.
 - Directus je na `https://cms.domen` (`NEXT_PUBLIC_DIRECTUS_URL`).
 - Rute fronta pod `/api` (npr. `/api/contact`) rade i dalje. Ne praviti ih pod `/api/auth`, `/api/courses`, `/api/groups`,
-  `/api/enrollments`, `/api/invitations`, `/api/audit`, `/api/progress` i `/api/payments`: te idu servisima.
+  `/api/enrollments`, `/api/invitations`, `/api/audit`, `/api/progress`, `/api/pricing` i `/api/payments`: te idu servisima.
 - Ne koristiti `/internal`, `/swagger` ni `/health`: spolja ne postoje. Više u [DEPLOYMENT.md](DEPLOYMENT.md).
 
 Ništa odavde još ne postoji i **nema rokova**. Oblik ruta može da se promeni, pa ne graditi na njima bez dogovora.
@@ -515,14 +541,13 @@ Ništa odavde još ne postoji i **nema rokova**. Oblik ruta može da se promeni,
 
 | Šta | Uticaj na front | Šta može unapred |
 |---|---|---|
-| Akcije i popusti (3c), `GET /pricing/quote` | Stara i nova cena; ekran za unos akcija | Prikaz `listPrice`, `discount`, `total` |
 | Cene u drugim valutama (3d) | Samo informativno, plaća se u RSD | Cene formatirati na jednom mestu |
 | Paginacija lista za osoblje | Promeniće se oblik odgovora (grupe, uplate, korisnici) | Pozive držati samo u `src/lib/api` |
-| Preuzimanje e-knjige | Dugme posle potvrđene uplate | |
 | Zatvaranje Directus-a za javnost | Sekcije, zadaci i snimci samo kroz Courses | Iz Directus-a čitati samo slike i početnu |
 
 ### Čeka odluku ❓
 
 - Potvrda pravila za završetak kursa i zamrznute učenike (urađeno po predlogu, može da se promeni).
+- Pravila za akcije: popust po danu potvrde grupe (ne upisa), najveći popust bez sabiranja; e-knjiga posle prve plaćene rate.
 - Pristup lekcijama bez plaćene rate (sada uplata ne utiče na pristup).
 - Povraćaj novca: tekst u uslovima korišćenja čeka vlasnika.

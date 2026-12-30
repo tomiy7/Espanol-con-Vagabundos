@@ -43,7 +43,7 @@
 		reverse_proxy groups.api:8080
 	}
 
-	@payments path /api/payments /api/payments/*
+	@payments path /api/payments /api/payments/* /api/pricing/*
 	handle @payments {
 		uri strip_prefix /api
 		reverse_proxy payments.api:8080
