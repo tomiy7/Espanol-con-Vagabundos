@@ -36,7 +36,7 @@ public class CheckAccessTests : HandlerTestBase
     }
 
     [Fact]
-    public async Task CheckAccess_denies_a_frozen_enrollment()
+    public async Task CheckAccess_keeps_open_lessons_for_a_frozen_enrollment()
     {
         var g = OpenGroup();
         var e1 = await JoinUser(g);
@@ -48,7 +48,7 @@ public class CheckAccessTests : HandlerTestBase
         var result = await new CheckAccessHandler(Enrollments, Groups, Settings)
             .Handle(new CheckAccessQuery(e1.UserId, CourseId));
 
-        Assert.False(result.HasAccess);
-        Assert.Equal(0, result.UnlockedLessons);
+        Assert.True(result.HasAccess);
+        Assert.Equal(3, result.UnlockedLessons);
     }
 }

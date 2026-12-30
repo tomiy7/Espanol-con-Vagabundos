@@ -1,4 +1,5 @@
 ﻿using GroupsService.Domain.Entities;
+using GroupsService.Domain.Enums;
 using GroupsService.Domain.Interfaces;
 
 namespace GroupsService.Application.Interfaces;
@@ -15,4 +16,7 @@ public interface IEnrollmentRepository : IAsyncRepository<Enrollment>
     // Profesor kog je ucenik izabrao, po individualnoj grupi (grupa -> profesor).
     Task<Dictionary<Guid, Guid>> GetRequestedProfessorsAsync(
         IReadOnlyCollection<Guid> groupIds, CancellationToken cancellationToken);
+
+    // Svi zamrznuti upisi sa statusom grupe, najduze zamrznuti prvi.
+    Task<List<(Enrollment Enrollment, GroupStatus? GroupStatus)>> GetFrozenAsync(CancellationToken cancellationToken);
 }

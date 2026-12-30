@@ -353,14 +353,14 @@ public class GroupFlowTests : ApiTestBase
     // ---------- zamrzavanje ----------
 
     [IntegrationFact]
-    public async Task Staff_can_freeze_and_unfreeze_and_access_follows()
+    public async Task Staff_can_freeze_and_unfreeze_and_the_student_keeps_access()
     {
         var (groupId, professor, students, ids) = await ReadyGroup();
         await Post(professor, $"/groups/{groupId}/start");
 
         await AssertStatus(HttpStatusCode.NoContent, await Post(professor, $"/enrollments/{ids[0]}/freeze"));
         Assert.Equal("Frozen", await EnrollmentStatus(students[0], ids[0]));
-        Assert.False((await Access(students[0])).GetProperty("hasAccess").GetBoolean());
+        Assert.True((await Access(students[0])).GetProperty("hasAccess").GetBoolean()); // vec otvorene lekcije
 
         await AssertStatus(HttpStatusCode.NoContent, await Post(professor, $"/enrollments/{ids[0]}/unfreeze"));
         Assert.Equal("Active", await EnrollmentStatus(students[0], ids[0]));

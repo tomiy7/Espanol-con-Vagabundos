@@ -31,6 +31,9 @@ public class FakeEnrollmentRepository : FakeRepo<Enrollment>, IEnrollmentReposit
     public Task<List<Enrollment>> GetByUserIdAsync(Guid userId) =>
         Task.FromResult(Items.Where(e => e.UserId == userId).ToList());
 
+    public Task<List<(Enrollment Enrollment, GroupStatus? GroupStatus)>> GetFrozenAsync(CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
     public Task<List<Enrollment>> GetByGroupIdAsync(Guid groupId) =>
         Task.FromResult(Items.Where(e => e.GroupId == groupId).ToList());
 

@@ -35,4 +35,16 @@ public class EnrollmentRepository : RepositoryBase<Enrollment>, IEnrollmentRepos
         await _db.Enrollments.AsNoTracking()
             .Where(e => e.GroupId != null && groupIds.Contains(e.GroupId.Value) && e.ProfessorId != null)
             .ToDictionaryAsync(e => e.GroupId!.Value, e => e.ProfessorId!.Value, cancellationToken);
+
+    public async Task<List<(Enrollment Enrollment, GroupStatus? GroupStatus)>> GetFrozenAsync(CancellationToken cancellationToken)
+    {
+        var rows = await (
+            from enrollment in _db.Enrollments.AsNoTracking()
+            where enrollment.Status == EnrollmentStatus.Frozen
+            join g in _db.Groups on enrollment.GroupId equals (Guid?)g.Id into groups
+            from g in groups.DefaultIfEmpty()
+            orderby enrollment.FrozenAt
+            select new { enrollment, Status = g == null ? (GroupStatus?)null : g.Status }).ToListAsync(cancellationToken);
+        return rows.Select(r => (r.enrollment, r.Status)).ToList();
+    }
 }
