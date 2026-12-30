@@ -301,15 +301,30 @@ Kurs uključuje e-knjigu. 🔜 Preuzimanje fajla još ne postoji.
 - `prices` = `{ individual, pair, group, ebook }`, po osobi u RSD; `null` = nije uneta. Staro polje `price` ne koristiti.
 - `sections[].content` je JSON (Editor.js), a string ako u bazi nije ispravan JSON. `tasks[].question` je uvek **string**
   (često JSON u stringu). Tačan odgovor se ne šalje, a predaja zadataka ne postoji.
-- `sectionIds` su samo ID-jevi sekcija, bez sadržaja: front iz njih računa procenat napretka.
+- `sectionIds` su samo ID-jevi sekcija, bez sadržaja.
 - Lekcija: `403 NO_COURSE_ACCESS` · `403 LESSON_LOCKED` · `404 LESSON_NOT_FOUND` · `503 ACCESS_CHECK_UNAVAILABLE` (pokušati ponovo).
+
+### Napredak ✅
+
+| Ruta | Odgovor |
+|---|---|
+| `GET /progress/courses/{courseId}` | `courseId, completedSectionIds[], lessons[{ lessonId, totalSections, completedSections }], totalSections, completedSections, percentage, completedAt` |
+| `POST /progress/sections/{sectionId}/complete` | `204`, i kad je već označena |
+| `DELETE /progress/sections/{sectionId}/complete` | `204`, i kad nije označena |
+
+- Adresa je ista kao za Courses. Zamenjuje `local-progress.ts`: `useLessonProgress` ostaje, menja se samo odakle čita i gde piše.
+- Procenat računa server. 100 je samo kad je sve označeno. Napredak se vodi po upisu, pa ponovni upis kreće od nule.
+- Greške kao kod lekcije, i `404 SECTION_NOT_FOUND`. Osoblje dobija prazan napredak, a označavanje vraća `403 NO_COURSE_ACCESS`.
+- **Završetak kursa je automatski:** sve je označeno i počela je poslednja nedelja kursa (`durationWeeks`). Tada je `completedAt`
+  popunjen, a upis posle nekoliko sekundi prelazi u `Completed`. Skidanje oznake to ne vraća. Ako je sve označeno ranije, prikazati
+  100% bez poruke o završetku.
 
 ### Groups: upisi ✅
 
 | Ruta | Ko | Odgovor |
 |---|---|---|
 | `GET /enrollments/mine` | prijavljen | Svi moji upisi, i otkazani |
-| `GET /enrollments/access?courseId=` | prijavljen | `hasAccess, enrollmentId, unlockedLessons, accessUntil` |
+| `GET /enrollments/access?courseId=` | prijavljen | `hasAccess, enrollmentId, unlockedLessons, accessUntil, status, courseWeek` |
 | `GET /enrollments/{id}` | vlasnik, osoblje | Detalj upisa, sa `professorId` |
 | `POST /enrollments/group` | prijavljen | `{ groupId, paymentPlan? }` → `201 { enrollmentId, groupId }` |
 | `POST /enrollments/individual` | prijavljen | `201 { enrollmentId, groupId }` |
@@ -317,6 +332,7 @@ Kurs uključuje e-knjigu. 🔜 Preuzimanje fajla još ne postoji.
 | `PUT /enrollments/{id}/payment-plan` | vlasnik, osoblje | `{ paymentPlan }` → `204` |
 | `POST /enrollments/{id}/cancel` | vlasnik, osoblje | `204` |
 | `POST /enrollments/{id}/freeze`, `/unfreeze` | osoblje | `204` |
+| `GET /enrollments/frozen` | osoblje | `enrollmentId, userId, fullName, courseId, groupId, groupStatus, frozenAt, daysFrozen, expired`, najduži prvi |
 | `GET /invitations/mine` | prijavljen | Otvoreni pozivi za moj mejl: `token, courseId, courseName, inviterName, expiresAt` |
 | `GET /invitations/{token}` | javno | Vidi [Par](#par) |
 | `POST /invitations/{token}/accept`, `/decline` | pozvani | `accept` → `200 { enrollmentId, groupId }` |
@@ -325,7 +341,9 @@ Kurs uključuje e-knjigu. 🔜 Preuzimanje fajla još ne postoji.
   `courseName` je `null` kad Courses ne odgovara.
 - `type`: `Individual` · `Pair` · `Group`. Status upisa: `Searching` · `Ready` · `Active` · `Frozen` · `Completed` · `Cancelled`.
 - Pristup uvek pitati kroz `/access`, ne izvoditi iz statusa. Posle završetka važi još 30 dana i tada je `accessUntil` popunjen:
-  „Sadržaj kursa možete da vidite do ...“. Zamrznut upis nema pristup.
+  „Sadržaj kursa možete da vidite do ...“.
+- Zamrznut učenik (`status: "Frozen"`) vidi lekcije koje su mu već otvorene, a nove se ne otvaraju. Ako se grupa u međuvremenu završi,
+  posle odmrzavanja nastavlja sam, istim tempom. `expired` znači da je prošlo 30 dana: odlučuje osoblje, sistem ništa ne radi sam.
 - Jedan učenik može imati samo jedan neotkazan upis po kursu, inače `400`.
 
 ### Groups: grupe ✅
@@ -465,7 +483,8 @@ API deo svih scenarija prošao je 2026-12-29 na čistom okruženju. Ekrane na fr
 - [ ] **Grupa do uplatnice:** profesor pravi grupu → 3 polaznika uđu (jedan na rate) → datum → svako ima plan, a polaznik na rate dve
   uplate → PDF se otvara → osoblje potvrdi → uplata je `Completed`.
 - [ ] **Lekcije:** pre starta `NO_COURSE_ACCESS`; posle starta otvorene su 1–3, a 4. je `LESSON_LOCKED`; osoblje vidi sve.
-- [ ] **Zamrzavanje:** `freeze` → pristup nestaje; `unfreeze` → vraća se.
+- [ ] **Zamrzavanje:** `freeze` → otvorene lekcije ostaju, nove se ne otvaraju; `unfreeze` → nastavlja se.
+- [ ] **Napredak:** označiti sekciju → odjava → prijava na drugom uređaju → oznaka je tu.
 - [ ] **Par:** poziv na mejl **bez naloga** → link iz mejla → registracija tim mejlom → poziv je i u `/invitations/mine` → drugi nalog
   dobija `404` → pozvani prihvata.
 - [ ] **Individualno:** profesor iz liste → prijava se vidi kod njega kroz filter `professorId` → dodela termina.
@@ -487,7 +506,7 @@ Za demo postoji i `docs/DEMO-CHECKLIST.md` na grani fronta.
 - API je na `https://domen/api/...`, pa su sve četiri `NEXT_PUBLIC_*_URL` adrese servisa `https://domen/api`. Nema CORS-a.
 - Directus je na `https://cms.domen` (`NEXT_PUBLIC_DIRECTUS_URL`).
 - Rute fronta pod `/api` (npr. `/api/contact`) rade i dalje. Ne praviti ih pod `/api/auth`, `/api/courses`, `/api/groups`,
-  `/api/enrollments`, `/api/invitations`, `/api/audit` i `/api/payments`: te idu servisima.
+  `/api/enrollments`, `/api/invitations`, `/api/audit`, `/api/progress` i `/api/payments`: te idu servisima.
 - Ne koristiti `/internal`, `/swagger` ni `/health`: spolja ne postoje. Više u [DEPLOYMENT.md](DEPLOYMENT.md).
 
 Ništa odavde još ne postoji i **nema rokova**. Oblik ruta može da se promeni, pa ne graditi na njima bez dogovora.
@@ -498,13 +517,12 @@ Ništa odavde još ne postoji i **nema rokova**. Oblik ruta može da se promeni,
 |---|---|---|
 | Akcije i popusti (3c), `GET /pricing/quote` | Stara i nova cena; ekran za unos akcija | Prikaz `listPrice`, `discount`, `total` |
 | Cene u drugim valutama (3d) | Samo informativno, plaća se u RSD | Cene formatirati na jednom mestu |
-| Progres na serveru (`/progress/...`) i završetak kursa | Zamenjuje progres iz pregledača | Držati ga iza `useLessonProgress` |
 | Paginacija lista za osoblje | Promeniće se oblik odgovora (grupe, uplate, korisnici) | Pozive držati samo u `src/lib/api` |
 | Preuzimanje e-knjige | Dugme posle potvrđene uplate | |
 | Zatvaranje Directus-a za javnost | Sekcije, zadaci i snimci samo kroz Courses | Iz Directus-a čitati samo slike i početnu |
 
 ### Čeka odluku ❓
 
-- Da li zamrznut učenik vidi sadržaj i kako nastavlja ako se grupa završi.
+- Potvrda pravila za završetak kursa i zamrznute učenike (urađeno po predlogu, može da se promeni).
 - Pristup lekcijama bez plaćene rate (sada uplata ne utiče na pristup).
 - Povraćaj novca: tekst u uslovima korišćenja čeka vlasnika.

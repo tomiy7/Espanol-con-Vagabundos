@@ -42,11 +42,11 @@ Poslednja izmena: 2026-11-27
    Pravila su podešavanja, ne konstante u kodu.
    Akcije/popusti (po datumima) i kasnije paketi u Payments-u; unose ih profesor i admin.
 4. ✅ **Profesori ≈ admin u Groups-u** — ručno zatvaranje grupe, izmena dodeljenog termina i audit log i za profesore.
-5. **Courses: progres** (`/progress/...` iz front ugovora) i `CourseCompleted` — prvo dogovor šta je „završen kurs“.
+5. ✅ **Courses: progres** (`/progress/...`) i `CourseCompleted`. Odluke čekaju potvrdu:
+   [specs/2026-12-30-server-progress-design.md](superpowers/specs/2026-12-30-server-progress-design.md).
 6. ✅ **Pristup posle završetka kursa** (Groups) — završen upis i dalje vidi materijal određeni period
    (`Enrollment:CompletedAccessDays`, podrazumevano 30 dana od `CompletedAt`); `/enrollments/access` vraća i `accessUntil`, a front prikazuje
    „Sadržaj kursa možete da vidite do ...“. Istorija upisa (aktivni, zamrznuti, završeni) ostaje u `GET /enrollments/mine`.
-   **Otvoreno:** da li zamrznut učenik vidi sadržaj.
 7. **Prikaz cena u drugim valutama** — srednji kurs NBS, samo informativno (plaća se u RSD).
 
 ### 2. Bezbednosna runda
@@ -58,9 +58,6 @@ Poslednja izmena: 2026-11-27
 - JWT sa issuer/audience (TODO u Groups `Program.cs`), eventualno RS256.
 
 ### 3. Otvorena poslovna pitanja (prvo dogovor, pa kod)
-- Zamrznut učenik kad se grupa završi: kako nastavlja? Operacija **prebacivanja u drugu grupu** ne postoji.
-- Ručni „complete“ grupe: da li automatski završava i sve aktivne članove?
-- Istek maksimalnog zamrzavanja (30 dana): podsetnik profesoru, automatska odluka ili ništa?
 - ~~Prihvatanje pozivnice preko linka iz mejla bez prijave?~~ Odlučeno 2026-12-26: accept/decline traže prijavu kao pozvani korisnik.
 
 ### 4. Isti nivo kvaliteta za ostale servise
