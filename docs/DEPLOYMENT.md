@@ -52,7 +52,7 @@ Profil `frontend` radi tek kad folder `frontend/` stigne u granu. Do tada izosta
    `dc exec authdb psql -U postgres authdb -c "UPDATE users SET role='admin' WHERE email='tvoja@adresa.rs'"`.
    Posle se prijaviti ponovo. Ostale uloge dodeljuje administrator sa sajta.
 2. **Sadržaj.** Tabele `courses`, `lessons`, `sections` i `tasks` pravi Directus. Lokalni sadržaj se prenosi kopijom baze `coursesdb` i fajlova.
-3. **Prava u Directus-u.** Uloga Public ne sme da čita `sections`, `tasks` ni `lessons.recording_url`: tako bi se sadržaj video bez upisa.
+3. **Prava u Directus-u.** Uloga Public ne sme da čita `sections`, `tasks`, `courses.ebook_pdf` ni `lessons.recording_url`: tako bi se sadržaj video bez upisa.
    Public ne sme da čita ni **PDF e-knjiga**: e-knjige držati u posebnom folderu, a ulozi Public dozvoliti `directus_files` samo za
    folder sa slikama. Provera: `https://cms.domen.rs/assets/{id PDF-a}` bez prijave mora da vrati `403`.
    Za Courses napraviti posebnog korisnika koji sme samo da čita `directus_files` i njegov statički token upisati u `COURSES_DIRECTUS_TOKEN`.

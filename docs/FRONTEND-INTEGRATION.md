@@ -1,6 +1,6 @@
 # Vodič za frontend: API, lokalni rad, testiranje i šta se sprema
 
-> **Stanje na dan 2026-12-29.** Backend: `dev` + `feature/enrollment-regrouping`. Front: `feature/frontend` (`7225a72`).
+> **Stanje na dan 2026-12-30.** Backend: `feature/promotions-ebook` (sadrži sve otvorene PR-ove). Front: `feature/frontend` (`7225a72`).
 > Ovaj fajl zamenjuje `docs/API-CONTRACT.md` sa grane fronta. Kad se backend promeni, menja se ovaj fajl.
 >
 > Oznake: ✅ radi · 🔜 planirano, **još ne postoji** · ❓ čeka odluku
@@ -272,7 +272,7 @@ Kurs uključuje e-knjigu.
 **Preuzimanje:** `GET /courses/{courseId}/ebook` (adresa za Courses, prijavljen) → PDF. Kao i za uplatnicu, treba `fetch` → `blob()`.
 
 - Smeju: ko ima potvrđenu uplatu za e-knjigu, polaznik sa bar jednom plaćenom ratom, i osoblje. Ne ističe sa pristupom lekcijama.
-- Dugme prikazati po `GET /payments/ebook-access?courseId=` → `{ hasAccess }`.
+- Učeniku dugme prikazati po `GET /payments/ebook-access?courseId=` → `{ hasAccess }`. Osoblju ga prikazati uvek: ova ruta gleda samo uplate.
 - `403 NO_EBOOK_ACCESS` · `404 EBOOK_NOT_FOUND` · `503 ACCESS_CHECK_UNAVAILABLE` / `EBOOK_UNAVAILABLE` (pokušati ponovo).
 
 ### Akcije
@@ -338,7 +338,7 @@ Kurs uključuje e-knjigu.
 - Adresa je ista kao za Courses. Zamenjuje `local-progress.ts`: `useLessonProgress` ostaje, menja se samo odakle čita i gde piše.
 - Procenat računa server. 100 je samo kad je sve označeno. Napredak se vodi po upisu, pa ponovni upis kreće od nule.
 - Greške kao kod lekcije, i `404 SECTION_NOT_FOUND`. Osoblje dobija prazan napredak, a označavanje vraća `403 NO_COURSE_ACCESS`.
-- **Završetak kursa je automatski:** sve je označeno i počela je poslednja nedelja kursa (`durationWeeks`). Tada je `completedAt`
+- **Završetak kursa je automatski:** sve je označeno i prošla je poslednja nedelja kursa (`durationWeeks`). Tada je `completedAt`
   popunjen, a upis posle nekoliko sekundi prelazi u `Completed`. Skidanje oznake to ne vraća. Ako je sve označeno ranije, prikazati
   100% bez poruke o završetku.
 
@@ -535,7 +535,7 @@ Za demo postoji i `docs/DEMO-CHECKLIST.md` na grani fronta.
   `/api/enrollments`, `/api/invitations`, `/api/audit`, `/api/progress`, `/api/pricing` i `/api/payments`: te idu servisima.
 - Ne koristiti `/internal`, `/swagger` ni `/health`: spolja ne postoje. Više u [DEPLOYMENT.md](DEPLOYMENT.md).
 
-Ništa odavde još ne postoji i **nema rokova**. Oblik ruta može da se promeni, pa ne graditi na njima bez dogovora.
+Ništa iz tabele ispod još ne postoji i **nema rokova**. Oblik ruta može da se promeni, pa ne graditi na njima bez dogovora.
 
 ### Planirano 🔜
 

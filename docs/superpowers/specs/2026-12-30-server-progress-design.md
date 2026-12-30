@@ -9,13 +9,13 @@ primi poruku `CourseCompleted`, ali je niko ne šalje.
 ## Odluke
 | Pitanje | Odluka | Ako nije dobra |
 |---|---|---|
-| ❓ Kada je kurs završen | Sve sekcije svih objavljenih lekcija su označene **i** počela je poslednja nedelja kursa (`duration_weeks`) | Menja se jedan uslov (`CourseProgress.IsCourseCompleted`) |
+| ❓ Kada je kurs završen | Sve sekcije svih objavljenih lekcija su označene **i** prošla je poslednja nedelja kursa (`duration_weeks`) | Menja se jedan uslov (`CourseProgress.IsCourseCompleted`) |
 | ❓ Kurs bez trajanja | Ne završava se sam, osoblje zatvara grupu kao i do sada | |
 | ❓ Zamrznut učenik | Vidi lekcije koje su mu već otvorene i može da ih označava; nove se ne otvaraju | Jedan uslov u `Enrollment.GrantsAccess` |
 | ❓ Grupa se završi dok je učenik zamrznut | Posle odmrzavanja nastavlja sam: lekcije se otvaraju istim tempom | Premeštanje u drugu grupu ostaje dogovor |
 | ❓ Istek zamrzavanja (30 dana) | Ništa automatski; osoblje vidi spisak zamrznutih sa oznakom isteka | |
 
-Uslov „poslednja nedelja“ postoji jer se sadržaj često dodaje usput: bez njega bi učenik koji pređe prve tri objavljene lekcije
+Uslov „prošla poslednja nedelja“ postoji jer se sadržaj često dodaje usput: bez njega bi učenik koji pređe prve tri objavljene lekcije
 „završio“ kurs, a to se ne može vratiti i pokreće rok od 30 dana za pristup.
 
 ## Pristupi koji su razmotreni
@@ -33,7 +33,7 @@ Uslov „poslednja nedelja“ postoji jer se sadržaj često dodaje usput: bez n
 Napredak se vodi po upisu: ko otkaže i upiše se ponovo, kreće od nule. Sekcija koja se obriše ili sakrije ne računa se.
 
 ## Završetak
-Provera ide pri označavanju i pri čitanju napretka (učenik može sve da označi pre poslednje nedelje). Zapis o završetku i poruka
+Provera ide pri označavanju i pri čitanju napretka (učenik može sve da označi pre kraja poslednje nedelje). Zapis o završetku i poruka
 `CourseCompleted` snimaju se zajedno, jednom po upisu. Skidanje oznake posle toga ne vraća kurs u nezavršen.
 
 ## Groups
