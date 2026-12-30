@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using Microsoft.Extensions.Options;
+using PaymentsService.Domain.Promotions;
 using PaymentsService.Application.Interfaces;
 using PaymentsService.Infrastructure.Pricing;
 
@@ -42,8 +43,8 @@ public class CoursePricingClientTests
 
         Assert.Equal($"http://courses.test/courses/{courseId}/pricing", handler.Last!.RequestUri!.ToString());
         Assert.Equal(new CoursePrices("RSD", 15000m, 11000.5m, null, 1500m), prices);
-        Assert.Equal(11000.5m, prices!.ForEnrollmentType("Pair"));
-        Assert.Null(prices.ForEnrollmentType("Group"));
+        Assert.Equal(11000.5m, prices!.For(PriceType.Pair));
+        Assert.Null(prices.For(PriceType.Group));
     }
 
     [Fact]

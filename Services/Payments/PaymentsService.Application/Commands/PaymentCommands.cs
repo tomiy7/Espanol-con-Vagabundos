@@ -2,6 +2,7 @@ using PaymentsService.Application.Interfaces;
 using PaymentsService.Domain.Entities;
 using PaymentsService.Domain.Enums;
 using PaymentsService.Domain.Exceptions;
+using PaymentsService.Domain.Promotions;
 using PaymentsService.Domain.ValueObjects;
 
 namespace PaymentsService.Application.Commands;
@@ -21,16 +22,18 @@ public sealed class PaymentCommands
     private readonly IPaymentPlanRepository _plans;
     private readonly IPlanPaymentQueries _planPayments;
     private readonly ICoursePricing _pricing;
+    private readonly IPromotionRepository _promotions;
     private readonly IAuditTrail _audit;
 
     public PaymentCommands(
         IPaymentRepository payments, IPaymentPlanRepository plans, IPlanPaymentQueries planPayments,
-        ICoursePricing pricing, IAuditTrail audit)
+        ICoursePricing pricing, IPromotionRepository promotions, IAuditTrail audit)
     {
         _payments = payments;
         _plans = plans;
         _planPayments = planPayments;
         _pricing = pricing;
+        _promotions = promotions;
         _audit = audit;
     }
 
@@ -107,7 +110,9 @@ public sealed class PaymentCommands
         if (prices.Currency != Money.Rsd)
             throw new PaymentsDomainException($"Only {Money.Rsd} payments are supported.");
 
-        var payment = Payment.Create(command.UserId, command.CourseId, ProductType.Ebook, new Money(prices.Ebook.Value, prices.Currency));
+        var price = DiscountedPrice.Calculate(prices.Ebook.Value, command.CourseId, PriceType.Ebook,
+            await _promotions.GetAllAsync(cancellationToken), DateTime.UtcNow);
+        var payment = Payment.Create(command.UserId, command.CourseId, ProductType.Ebook, new Money(price.Total, prices.Currency));
         await _payments.AddAsync(payment);
 
         cancellationToken.ThrowIfCancellationRequested();

@@ -11,6 +11,7 @@ public sealed class NotFoundException(string code, string message) : PaymentsDom
     public static NotFoundException Payment() => new("PAYMENT_NOT_FOUND", "Payment does not exist.");
     public static NotFoundException Plan() => new("PLAN_NOT_FOUND", "Payment plan does not exist.");
     public static NotFoundException Course() => new("COURSE_NOT_FOUND", "Course does not exist.");
+    public static NotFoundException Promotion() => new("PROMOTION_NOT_FOUND", "Promotion does not exist.");
 }
 
 // Korisnik vec ima ono sto pokusava da kupi (npr. e-knjigu uz kurs). API: 409 sa kodom.
