@@ -1,6 +1,6 @@
 # Vodič za frontend: API, lokalni rad, testiranje i šta se sprema
 
-> **Stanje na dan 2026-12-30.** Backend: `feature/promotions-ebook` (sadrži sve otvorene PR-ove). Front: `feature/frontend` (`7225a72`).
+> **Stanje na dan 2027-01-01.** Backend: `feature/promotions-ebook` (sadrži sve otvorene PR-ove). Front: `feature/frontend` (`93d935e`).
 > Ovaj fajl zamenjuje `docs/API-CONTRACT.md` sa grane fronta. Kad se backend promeni, menja se ovaj fajl.
 >
 > Oznake: ✅ radi · 🔜 planirano, **još ne postoji** · ❓ čeka odluku
@@ -11,6 +11,41 @@ osoblje potvrdi uplatu. Lekcije otvara **start grupe**, ne uplata.
 1. [Uradi prvo](#1-uradi-prvo) · 2. [Lokalno okruženje](#2-lokalno-okruženje) · 3. [Prijava i tokeni](#3-prijava-i-tokeni) ·
 4. [Tokovi](#4-tokovi) · 5. [API po servisu](#5-api-po-servisu) · 6. [Greške](#6-greške) · 7. [Testiranje](#7-testiranje-sa-fronta) ·
 8. [Šta se sprema](#8-šta-se-sprema-na-backendu)
+
+### Šta je novo (30. 12. – 1. 1.)
+
+| Novo | Šta front treba da uradi | Gde |
+|---|---|---|
+| Napredak se čuva na serveru | Umesto `localStorage` koristiti rute za napredak; procenat po lekciji je `completedSections / totalSections` | [§5](#napredak-) |
+| Akcije | Precrtana i nova cena iz `/pricing/quote`, uz tekst „važi za upis do …“ | [§4](#akcije) |
+| Unos akcija (osoblje) | Ekran sa unosom, spiskom i dva dugmeta. „Prekini“ (`end`): ko se već upisao zadržava popust. „Poništi“ (`void`): ko još nema uplatnicu gubi popust | [§4](#akcije) |
+| E-knjiga | Kupovina i preuzimanje; dostupna i polazniku posle prve plaćene rate | [§4](#e-knjiga) |
+| Mejlovi o uplatama, ponovno izdavanje, spisak ko kasni | Ekrani za osoblje | [§4](#mejlovi-o-uplatama), [§5](#payments-) |
+| Zamrznut učenik | Vidi već otvorene lekcije, nove mu se ne otvaraju | [§5](#groups-upisi-) |
+| Bagovi iz `QA_REPORT.md` | Ništa: BUG-22 i serverski deo za BUG-03, 04 i 20 su rešeni. Lozinka ima najviše 72 bajta (`č`, `š` i slično su po 2) | [§3](#nalog-) |
+
+Pravila su potvrđena: akcija se računa po danu upisa, lekcije su otvorene i bez uplate, a kurs se završava sam kad je sve označeno i prođe
+poslednja nedelja.
+
+### Kako ovo dati svom Claude Code-u
+
+Na grani `feature/frontend` je starija verzija ovog fajla. Dok se grane ne spoje, važi ona sa `feature/promotions-ebook`. Nalepiti u Claude Code,
+otvoren u ovom repozitorijumu:
+
+```text
+Radiš na frontendu (folder frontend/, grana feature/frontend). Backend je gotov na grani feature/promotions-ebook.
+1. Pokreni `git fetch` i pročitaj ceo vodič:
+   git show origin/feature/promotions-ebook:docs/FRONTEND-INTEGRATION.md
+   To je jedini važeći opis API-ja. docs/API-CONTRACT.md i verzija vodiča na ovoj grani su zastareli.
+2. Ako nešto nije jasno, proveri u kodu backenda na istoj grani (npr. git show origin/feature/promotions-ebook:<putanja>).
+   Ne menjaj Services/ ni BuildingBlocks/ i ne izmišljaj rute ni polja. Ako nešto nedostaje, napiši šta treba backendu.
+3. Uporedi vodič sa kodom fronta: „Šta je novo“, „Ispraviti na frontu“ i „Backend je spreman, ekrani nedostaju“.
+   Za svaku stavku proveri u kodu da li je već urađena.
+4. Ne menjaj ništa još. Predloži plan po prioritetu: prvo ono što je pokvareno, pa napredak, akcije i uplate. Sačekaj moju potvrdu.
+Greške prikazuj po polju `code`, a cene i popuste nikad ne računaj na frontu.
+```
+
+Posle spajanja u `dev` isti fajl je na `dev` grani, pa u tekstu zameniti ime grane.
 
 ---
 
@@ -38,9 +73,7 @@ Konflikti i kako ih rešiti:
 
 ### Ispraviti na frontu
 
-- [ ] **Osvežavanje tokena.** Nema poziva `/auth/refresh`. `http.ts` na `401` briše tokene, a `useAuth.ts` ih briše čim access
-  token istekne, pa je korisnik odjavljen na **30 min**. Gotov primer: [§3](#3-prijava-i-tokeni).
-- [ ] **Odjava** samo briše tokene u pregledaču. Pre toga pozvati `POST /auth/logout`, inače refresh token važi još do 60 dana.
+- [x] Osvežavanje tokena i odjava na serveru: urađeno na frontu u `93d935e` (`src/lib/auth/session.ts`).
 - [ ] **Port za Payments:** `http://localhost:5005` u `frontend/.env.example`, `.env.local` i `PUBLIC_PAYMENTS_URL` u compose-u
   (5004 je Notifications).
 - [ ] **Kontakt polaznika** (`app/professor/groups/[groupId]`): `getUserById` profesoru sada vraća `403`, pa se telefon i mejl
@@ -61,7 +94,9 @@ Konflikti i kako ih rešiti:
 - [ ] Osoblje: ko kasni sa uplatom (`GET /payments/overdue`, ima i kontakt). Zatvaranje prazne grupe.
 - [ ] Osoblje: pretraga učenika pri dodavanju u grupu, premeštanje u drugu grupu ([§4](#premeštanje-u-drugu-grupu)).
 - [ ] „Pozivi za mene“: `GET /invitations/mine`, npr. posle prve prijave.
-- [ ] Kupovina e-knjige. Dodela termina za par i individualno. Pregled audit loga.
+- [ ] Napredak sa servera umesto `local-progress.ts` ([§5](#napredak-)).
+- [ ] Osoblje: unos, prekid i poništavanje akcija ([§4](#akcije)).
+- [ ] Kupovina i preuzimanje e-knjige. Dodela termina za par i individualno. Pregled audit loga.
 
 ---
 
