@@ -192,7 +192,7 @@ Gde ga uključiti:
 
 - Link za potvrdu važi 24 h, za novu lozinku 1 h. Oba su jednokratna i vode na `/verify-email?token=` i `/reset-password?token=`.
 - **Validacija:** `username` 3–30 znakova (slova, cifre, `_`); telefon `06XXXXXXXX` ili `+3816XXXXXXXX`; ime i prezime do 50;
-  `gender` je `Male` ili `Female`; lozinka bar 8 znakova sa malim i velikim slovom, cifrom i specijalnim znakom.
+  `gender` je `Male` ili `Female`; lozinka bar 8 znakova sa malim i velikim slovom, cifrom i specijalnim znakom, najviše 72 bajta (č, ć, š, ž, đ su po dva).
 - Mejl se čuva malim slovima. Prijava ne razlikuje velika i mala slova.
 - Promena uloge stiže u token tek pri sledećem osvežavanju ili prijavi.
 
