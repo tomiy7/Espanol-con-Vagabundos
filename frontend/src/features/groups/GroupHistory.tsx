@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useAsync } from "../../hooks/useAsync";
-import { getAudit } from "../../lib/api/groups";
+import { getAudit, type AuditEntry } from "../../lib/api/groups";
 import { formatDateTime, groupsErrorText } from "./labels";
 
 const ACTIONS: Record<string, string> = {
@@ -13,10 +13,23 @@ const ACTIONS: Record<string, string> = {
     SchedulePlannedStart: "Postavljen datum prvog časa",
     StartGroup: "Grupa pokrenuta",
     CompleteGroup: "Grupa završena",
+    DissolveGroup: "Grupa zatvorena",
+    ConfirmPayment: "Uplata potvrđena",
+    CancelPayment: "Uplata poništena",
+    ReissuePayment: "Uplatnica ponovo izdata",
+    ChangePlanKind: "Promenjen način plaćanja",
+    ResolveReview: "Upisana odluka",
 };
 
-function Entries({ groupId, actorName }: { groupId: string; actorName: (id: string) => string }) {
-    const audit = useAsync(() => getAudit(groupId), groupId);
+type HistoryProps = {
+    entityId: string;
+    actorName: (id: string) => string;
+    load?: (entityId: string) => Promise<AuditEntry[]>;
+    className?: string;
+};
+
+function Entries({ entityId, actorName, load = getAudit }: HistoryProps) {
+    const audit = useAsync(() => load(entityId), entityId);
 
     if (audit.loading) return <p className="mt-3 text-sm text-zinc-500">Učitavanje istorije...</p>;
     if (audit.error !== undefined) return <p role="alert" className="mt-3 text-sm text-red-700">{groupsErrorText(audit.error)}</p>;
@@ -34,12 +47,12 @@ function Entries({ groupId, actorName }: { groupId: string; actorName: (id: stri
     );
 }
 
-/** Ko je sta menjao na grupi; ucitava se tek kad se otvori. */
-export default function GroupHistory(props: { groupId: string; actorName: (id: string) => string }) {
+/** Ko je sta menjao na grupi ili planu placanja; ucitava se tek kad se otvori. */
+export default function GroupHistory(props: HistoryProps) {
     const [open, setOpen] = useState(false);
 
     return (
-        <details onToggle={(event) => setOpen(event.currentTarget.open)} className="rounded-3xl border border-zinc-200 bg-white p-6 sm:px-8">
+        <details onToggle={(event) => setOpen(event.currentTarget.open)} className={props.className ?? "rounded-3xl border border-zinc-200 bg-white p-6 sm:px-8"}>
             <summary className="cursor-pointer text-sm font-semibold text-zinc-700">Istorija izmena</summary>
             {open && <Entries {...props} />}
         </details>

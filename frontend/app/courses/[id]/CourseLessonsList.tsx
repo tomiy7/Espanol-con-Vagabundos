@@ -54,6 +54,9 @@ export default function CourseLessonsList({
         completedLessonCount,
         totalLessonCount,
         loading,
+        loadFailed,
+        reload,
+        courseCompletedAt,
         canTrackProgress,
     } = useLessonProgress(courseId, lessonSections);
 
@@ -80,7 +83,7 @@ export default function CourseLessonsList({
         <div className="flex flex-col gap-4">
 
             {/* UKUPAN PROGRES KURSA */}
-            <div className="rounded-2xl border border-purple-100 bg-white p-4 sm:p-5">
+            {canTrackProgress && <div className="rounded-2xl border border-purple-100 bg-white p-4 sm:p-5">
                 <div className="mb-2 flex items-center justify-between gap-3">
                     <p className="font-semibold text-zinc-900">
                         Tvoj napredak na kursu
@@ -107,18 +110,17 @@ export default function CourseLessonsList({
                     </span>
                 </div>
 
-                {!isLoading && canTrackProgress && (
-                    <p className="mt-3 text-xs text-zinc-500">
-                        Napredak se za sada čuva u ovom pregledaču.
+                {loadFailed && (
+                    <p role="alert" className="mt-3 text-sm text-red-700">
+                        Napredak nije učitan.
+                        <button type="button" onClick={reload} className="ml-2 font-semibold underline">Pokušaj ponovo</button>
                     </p>
                 )}
 
-                {!isLoading && !canTrackProgress && (
-                    <p className="mt-3 text-sm text-amber-700">
-                        Prijavi se da bi se tvoj napredak čuvao odvojeno za tvoj nalog.
-                    </p>
+                {courseCompletedAt && (
+                    <p className="mt-3 text-sm font-semibold text-emerald-700">Bravo! Kurs je uspešno završen.</p>
                 )}
-            </div>
+            </div>}
 
             <h2 className="mb-0 mt-2 text-2xl font-semibold text-zinc-900">
                 Šta te očekuje na kursu?

@@ -10,6 +10,7 @@ import { getCourseOptions } from "../../lib/api/courses";
 import { cancelPayment, changePlanKind, getMyPayments, type Payment, type Plan } from "../../lib/api/payments";
 import { formatDate, paymentPlanLabel } from "../groups/labels";
 import { cancelPaymentErrorText, formatAmount, paymentStatus, paymentsErrorText, paymentTitle } from "./labels";
+import EbookDownload from "./EbookDownload";
 import SlipButton from "./SlipButton";
 
 function PaymentRow({
@@ -205,6 +206,7 @@ export default function MyPayments({
                                             ))}
                                         </ul>
                                     )}
+                                    {plan.paid > 0 && plan.status === "Issued" && <EbookDownload courseId={plan.courseId} className="mt-4" />}
                                 </article>
                             );
                         })}
@@ -224,6 +226,9 @@ export default function MyPayments({
                                         onError={(err) => showError(paymentsErrorText(err))}
                                     />
                                 </ul>
+                                {payment.productType === "Ebook" && payment.status === "Completed" && payment.courseId && (
+                                    <EbookDownload courseId={payment.courseId} className="pb-5" />
+                                )}
                             </article>
                         ))}
                     </>

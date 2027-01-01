@@ -12,6 +12,7 @@ import { useAuth } from "../../hooks/useAuth";
 import { getGroups, type GroupSummary } from "../../lib/api/groups";
 import { useStaffData } from "../staff/useStaffData";
 import CreateGroupForm from "./CreateGroupForm";
+import FrozenEnrollments from "./FrozenEnrollments";
 import { dayLabel, formatDate, groupStatusLabel, groupStatusStyle, groupTypeLabel, timeLabel } from "./labels";
 
 // Zavrsene i rasformirane grupe idu na kraj liste.
@@ -171,6 +172,8 @@ export default function StaffGroups({ basePath, mineOnly = false }: { basePath: 
                     ))}
                 </ul>
             )}
+
+            <FrozenEnrollments basePath={basePath} />
         </section>
     );
 }

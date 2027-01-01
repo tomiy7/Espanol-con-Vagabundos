@@ -5,7 +5,9 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import DirectEnrollment from "../../src/features/groups/DirectEnrollment";
 import GroupPicker from "../../src/features/groups/GroupPicker";
-import { coursePriceLabel, formatRsd, getCourses, type CourseListItem } from "../../src/lib/api/courses";
+import { coursePriceLabel, getCourses, type CourseListItem } from "../../src/lib/api/courses";
+import { PriceTag, PromotionNote } from "../../src/features/payments/PriceTag";
+import { useQuotes } from "../../src/features/payments/useQuotes";
 import { ArrowLeftIcon, CheckIcon } from "../../src/components/icons";
 
 type Course = CourseListItem;
@@ -78,6 +80,8 @@ function EnrollmentContent() {
         () => courses.find((course) => course.id === selectedCourseId),
         [courses, selectedCourseId]
     );
+
+    const quotes = useQuotes(selectedCourseId, selectedCourse?.prices);
 
     return (
         <main className="flex-1 bg-mist px-4 py-10 sm:px-6 sm:py-16">
@@ -162,13 +166,17 @@ function EnrollmentContent() {
                                     <span className="mt-3 block text-sm leading-6 text-zinc-500">{option.description}</span>
                                     {selectedCourse?.prices[option.id] != null && (
                                         <span className="mt-4 block text-base font-semibold text-zinc-900">
-                                            {formatRsd(selectedCourse.prices[option.id] as number)}
+                                            <PriceTag amount={selectedCourse.prices[option.id] as number} quote={quotes[option.id]} />
                                             <span className="text-sm font-normal text-zinc-500"> po osobi</span>
                                         </span>
                                     )}
                                 </button>
                             );
                         })}
+                    </div>
+
+                    <div className="mt-4 flex flex-col gap-2 empty:hidden">
+                        <PromotionNote quotes={[quotes.group, quotes.pair, quotes.individual]} />
                     </div>
 
                     {selectedType && (

@@ -169,3 +169,8 @@ export function parseRichText(raw: unknown): { blocks?: { type: string; data: Re
 
     return null;
 }
+
+/** PDF: placena e-knjiga, bar jedna placena rata kursa, ili osoblje. */
+export function downloadEbook(courseId: string) {
+    return apiRequest<Blob>("courses", `/courses/${encodeURIComponent(courseId)}/ebook`, { auth: true, blob: true });
+}

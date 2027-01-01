@@ -1,5 +1,5 @@
 import { apiRequest } from "./http";
-import type { PaymentPlan as PlanKind } from "./groups";
+import type { AuditEntry, PaymentPlan as PlanKind } from "./groups";
 
 // Kurs se ne kupuje dugmetom: kad je grupa potvrdjena, servis sam pravi plan i uplatnice.
 // Odavde se kupuje samo e-knjiga; cenu uvek odredjuje server.
@@ -104,6 +104,13 @@ export function buyEbook(courseId: string, payerName: string) {
     });
 }
 
+/** Za ucenika; osoblje preuzima uvek. */
+export function getEbookAccess(courseId: string) {
+    return apiRequest<{ hasAccess: boolean }>("payments", `/payments/ebook-access?courseId=${encodeURIComponent(courseId)}`, {
+        auth: true,
+    });
+}
+
 /** Osoblje bilo koju neplacenu; ucenik samo svoju e-knjigu. */
 export function cancelPayment(paymentId: string) {
     return apiRequest<null>("payments", `/payments/${paymentId}/cancel`, { method: "POST", auth: true });
@@ -128,6 +135,43 @@ export function getPlans(filters: PlanFilters = {}) {
 
     const query = params.toString();
     return apiRequest<Plan[]>("payments", `/payments/plans${query ? `?${query}` : ""}`, {
+        auth: true,
+        isValid: Array.isArray,
+    });
+}
+
+export type OverduePayment = {
+    paymentId: string;
+    planId: string;
+    userId: string;
+    courseId: string;
+    groupId: string;
+    /** Ime i kontakt su null kad Auth nije dostupan. */
+    fullName: string | null;
+    email: string | null;
+    phone: string | null;
+    installmentNumber: number | null;
+    amount: number;
+    currency: string;
+    referenceNumber: string;
+    dueAt: string;
+    daysOverdue: number;
+    reminderSentAt: string | null;
+};
+
+/** Ko kasni, najduze kasnjenje prvo. */
+export function getOverduePayments() {
+    return apiRequest<OverduePayment[]>("payments", "/payments/overdue", { auth: true, isValid: Array.isArray });
+}
+
+/** Ista rata i iznos, nov poziv na broj; stara uplatnica vise ne vazi. Rok: najmanje 3 dana od danas. */
+export function reissuePayment(paymentId: string) {
+    return apiRequest<Payment>("payments", `/payments/${paymentId}/reissue`, { method: "POST", body: {}, auth: true });
+}
+
+/** Ko je sta uradio na planu. */
+export function getPaymentsAudit(entityId: string) {
+    return apiRequest<AuditEntry[]>("payments", `/payments/audit?entityId=${entityId}&take=100`, {
         auth: true,
         isValid: Array.isArray,
     });

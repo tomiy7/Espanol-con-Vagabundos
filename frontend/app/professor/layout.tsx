@@ -10,6 +10,7 @@ export const metadata: Metadata = {
 const NAV = [
     { href: "/professor/groups", label: "Grupe" },
     { href: "/professor/payments", label: "Uplate" },
+    { href: "/professor/promotions", label: "Akcije" },
 ];
 
 export default function ProfessorLayout({ children }: { children: ReactNode }) {

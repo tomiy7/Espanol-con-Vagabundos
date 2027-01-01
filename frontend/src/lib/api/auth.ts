@@ -53,6 +53,7 @@ export const INVALID_TOKEN = "INVALID_TOKEN";
 export function authErrorText(error: unknown) {
     if (error instanceof ApiError) {
         if (error.status === 0) return error.message;
+        if (error.status === 429) return "Previše pokušaja. Sačekaj minut pa pokušaj ponovo.";
         if (error.status === 400) return "Proveri unete podatke i pokušaj ponovo.";
     }
 

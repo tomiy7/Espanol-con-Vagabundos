@@ -5,6 +5,7 @@ import PanelShell from "../../src/components/PanelShell";
 
 const NAV = [
     { href: "/admin/payments", label: "Uplate" },
+    { href: "/admin/promotions", label: "Akcije" },
     { href: "/admin/groups", label: "Grupe" },
     { href: "/admin/users", label: "Korisnici" },
 ];

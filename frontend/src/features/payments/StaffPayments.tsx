@@ -11,8 +11,11 @@ import { getCourseOptions } from "../../lib/api/courses";
 import {
     cancelPayment,
     confirmPayment,
+    getOverduePayments,
+    getPaymentsAudit,
     getPendingPayments,
     getPlans,
+    reissuePayment,
     resolvePlanReview,
     type Payment,
     type PendingPayment,
@@ -20,6 +23,9 @@ import {
 } from "../../lib/api/payments";
 import { formatDate, formatDateTime, groupTypeLabel, paymentPlanLabel } from "../groups/labels";
 import { cancelPaymentErrorText, formatAmount, paymentStatus, paymentsErrorText, paymentTitle } from "./labels";
+import GroupHistory from "../groups/GroupHistory";
+import { useAuth } from "../../hooks/useAuth";
+import { getProfessors } from "../../lib/api/auth";
 import SlipButton from "./SlipButton";
 import { usePayers, type Payer } from "./usePayers";
 
@@ -40,8 +46,8 @@ const cancelButton =
     "rounded-full border border-zinc-200 px-4 py-2 text-sm font-medium text-zinc-700 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50";
 
 async function loadPayments() {
-    const [pending, plans] = await Promise.all([getPendingPayments(), getPlans()]);
-    return { pending, plans };
+    const [pending, plans, overdue] = await Promise.all([getPendingPayments(), getPlans(), getOverduePayments()]);
+    return { pending, plans, overdue };
 }
 
 function PayerInfo({ payer, loading }: { payer?: Payer; loading: boolean }) {
@@ -84,6 +90,8 @@ export default function StaffPayments() {
     const [view, setView] = useState<View>("pending");
     const data = useAsync(loadPayments);
     const courses = useAsync(getCourseOptions);
+    const professors = useAsync(getProfessors);
+    const { user } = useAuth();
     const plans = data.data?.plans ?? [];
     const payers = usePayers(plans.map((plan) => plan.groupId));
     const [busyId, setBusyId] = useState<string | null>(null);
@@ -91,12 +99,11 @@ export default function StaffPayments() {
 
     const details = new Map(plans.flatMap((plan) => plan.payments.map((p) => [p.id, { payment: p, plan }] as const)));
     const pending = data.data?.pending ?? [];
-    const shownPlans = plans.filter((plan) =>
-        view === "overdue" ? plan.hasOverdue : view === "review" ? plan.needsReview : true
-    );
+    const overdue = data.data?.overdue ?? [];
+    const shownPlans = plans.filter((plan) => view !== "review" || plan.needsReview);
     const counts: Record<View, number> = {
         pending: pending.length,
-        overdue: plans.filter((plan) => plan.hasOverdue).length,
+        overdue: overdue.length,
         review: plans.filter((plan) => plan.needsReview).length,
         plans: plans.length,
     };
@@ -138,6 +145,25 @@ export default function StaffPayments() {
         if (!window.confirm(`Otkazati uplatu (${describe(payment)})?`)) return;
 
         void run(payment.id, () => cancelPayment(payment.id), `Uplata otkazana: ${describe(payment)}.`, cancelPaymentErrorText);
+    }
+
+    function handleReissue(payment: { id: string; referenceNumber: string }) {
+        if (!window.confirm(`Ponovo izdati uplatnicu ${payment.referenceNumber}? Polaznik dobija nov poziv na broj, a stara više ne važi.`)) return;
+
+        void run(payment.id, () => reissuePayment(payment.id), "Nova uplatnica je izdata.", paymentsErrorText);
+    }
+
+    /** Ponovo se izdaje samo poslednja, neplacena uplatnica te rate. */
+    function canReissue(plan: Plan, payment: Payment) {
+        const sameInstallment = plan.payments.filter((p) => p.installmentNumber === payment.installmentNumber);
+
+        return (
+            plan.status === "Issued" &&
+            !(plan.total !== null && plan.paid >= plan.total) &&
+            plan.payments.some((p) => p.installmentNumber === payment.installmentNumber) &&
+            sameInstallment.every((p) => p.status !== "Completed" && p.createdAt <= payment.createdAt) &&
+            (payment.status === "Cancelled" || payment.isOverdue)
+        );
     }
 
     function showSlipError(error: unknown) {
@@ -245,9 +271,47 @@ export default function StaffPayments() {
                         })}
                     </ul>
                 )
+            ) : view === "overdue" ? (
+                overdue.length === 0 ? (
+                    <EmptyState>Nema zakasnelih uplata.</EmptyState>
+                ) : (
+                    <ul className="flex flex-col gap-3">
+                        {overdue.map((p) => (
+                            <li key={p.paymentId} className="flex flex-col gap-4 rounded-2xl border border-zinc-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+                                <div className="min-w-0">
+                                    <p className="break-words font-semibold text-zinc-900">{p.fullName ?? "Polaznik (ime nije dostupno)"}</p>
+                                    <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm wrap-anywhere">
+                                        {p.phone && <a href={`tel:${p.phone}`} className="text-purple-700 hover:underline">{p.phone}</a>}
+                                        {p.email && <a href={`mailto:${p.email}`} className="text-zinc-500 hover:underline">{p.email}</a>}
+                                    </p>
+                                    <p className="mt-2 text-sm text-zinc-700">
+                                        {courseName(p.courseId)} · <span className="font-semibold text-red-700">kasni {p.daysOverdue} dana</span>
+                                    </p>
+                                    <p className="mt-1 text-xs text-zinc-500">
+                                        Rok {formatDate(p.dueAt)} · poziv na broj <span className="tabular-nums">{p.referenceNumber}</span>
+                                        {p.reminderSentAt && ` · podsetnik poslat ${formatDate(p.reminderSentAt)}`}
+                                    </p>
+                                </div>
+                                <div className="flex shrink-0 flex-col items-start gap-3 sm:items-end">
+                                    <p className="text-lg font-bold tabular-nums text-zinc-900">{formatAmount(p.amount, p.currency)}</p>
+                                    <div className="flex flex-wrap gap-2">
+                                        <button type="button" disabled={busyId !== null} onClick={() => handleReissue({ id: p.paymentId, referenceNumber: p.referenceNumber })} className={cancelButton}>
+                                            Izdaj ponovo
+                                        </button>
+                                        {details.get(p.paymentId) && (
+                                            <button type="button" disabled={busyId !== null} onClick={() => handleConfirm(details.get(p.paymentId)!.payment)} className={confirmButton}>
+                                                Potvrdi uplatu
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                )
             ) : shownPlans.length === 0 ? (
                 <EmptyState>
-                    {view === "overdue" ? "Nema zakasnelih uplata." : view === "review" ? "Nema planova koji čekaju odluku." : "Još nema planova plaćanja."}
+                    {view === "review" ? "Nema planova koji čekaju odluku." : "Još nema planova plaćanja."}
                 </EmptyState>
             ) : (
                 <ul className="flex flex-col gap-4">
@@ -291,6 +355,11 @@ export default function StaffPayments() {
                                                     {payment.status === "Pending" && (
                                                         <SlipButton paymentId={payment.id} referenceNumber={payment.referenceNumber} onError={showSlipError} />
                                                     )}
+                                                    {canReissue(plan, payment) && (
+                                                        <button type="button" disabled={busyId !== null} onClick={() => handleReissue(payment)} className={confirmButton}>
+                                                            Izdaj ponovo
+                                                        </button>
+                                                    )}
                                                     {actions(payment, payment.status)}
                                                 </div>
                                             </li>
@@ -308,6 +377,16 @@ export default function StaffPayments() {
                                     }
                                 />
                             )}
+                            <GroupHistory
+                                entityId={plan.id}
+                                load={getPaymentsAudit}
+                                className="mt-4 border-t border-zinc-100 pt-4"
+                                actorName={(id) =>
+                                    id === user?.id
+                                        ? "ti"
+                                        : professors.data?.find((p) => p.id === id)?.fullName ?? (id === plan.userId ? "polaznik" : "administrator")
+                                }
+                            />
                             {!plan.needsReview && plan.reviewResolution && (
                                 <p className="mt-3 break-words text-sm text-zinc-600">Odluka: {plan.reviewResolution}</p>
                             )}

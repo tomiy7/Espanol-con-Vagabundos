@@ -37,7 +37,8 @@ export default function CourseAccessBanner({
             <p className="flex gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
                 <CheckIcon className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>Upisan/a si na ovaj kurs · otključano <strong>{unlocked}</strong> od {totalLessons} lekcija.
-                {unlocked < totalLessons && !state.accessUntil && " Nove lekcije se otključavaju svake nedelje."}
+                {unlocked < totalLessons && !state.accessUntil && !state.frozen && " Nove lekcije se otključavaju svake nedelje."}
+                {state.frozen && " Kurs ti je pauziran: otvorene lekcije ostaju dostupne, a nove se otključavaju kad nastaviš."}
                 {state.accessUntil && ` Sadržaj kursa možeš da vidiš do ${formatDate(state.accessUntil)}`}</span>
             </p>
         );

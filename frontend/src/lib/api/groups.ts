@@ -144,6 +144,25 @@ export type AuditEntry = {
     createdAt: string;
 };
 
+/** Osoblje: samo prazna grupa koja nije pocela. Oslobadja termine profesora. */
+export function dissolveGroup(groupId: string) {
+    return apiRequest<null>("groups", `/groups/${groupId}/dissolve`, { method: "POST", auth: true });
+}
+
+export type FrozenEnrollment = {
+    enrollmentId: string;
+    fullName: string | null;
+    groupId: string | null;
+    frozenAt: string;
+    daysFrozen: number;
+    /** Proslo je dozvoljeno vreme: odlucuje osoblje. */
+    expired: boolean;
+};
+
+export function getFrozenEnrollments() {
+    return apiRequest<FrozenEnrollment[]>("groups", "/enrollments/frozen", { auth: true, isValid: Array.isArray });
+}
+
 /** Osoblje: ko je sta uradio na grupi ili upisu, najnovije prvo. */
 export function getAudit(entityId: string) {
     return apiRequest<AuditEntry[]>("groups", `/audit?entityId=${entityId}&take=100`, {
@@ -209,6 +228,8 @@ export type CourseAccess = {
     unlockedLessons: number;
     /** Posle zavrsetka kursa: do kada je sadrzaj jos dostupan. */
     accessUntil?: string | null;
+    /** Zamrznut (Frozen) vidi vec otvorene lekcije. */
+    status?: EnrollmentStatus | null;
 };
 
 /** Svi moji upisi, ukljucujuci zavrsene i otkazane. */

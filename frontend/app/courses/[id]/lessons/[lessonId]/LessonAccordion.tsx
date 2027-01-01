@@ -214,8 +214,11 @@ export default function LessonAccordion({
         completedSectionIds,
         lessonProgressById,
         canTrackProgress,
-        markSectionCompleted,
-        markSectionIncomplete,
+        loadFailed,
+        reload: reloadProgress,
+        savingIds,
+        saveError,
+        markSection,
     } = useLessonProgress(courseId, lessonSections);
 
     const { state: accessState, isLocked, canSeeLessons } = useCourseAccess(courseId);
@@ -373,7 +376,16 @@ export default function LessonAccordion({
                                     </div>
                                 )}
 
-                                <div className="mb-5 rounded-xl bg-purple-50 p-4">
+                                {(loadFailed || saveError) && (
+                                    <p role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                                        {saveError || "Napredak nije učitan."}
+                                        {loadFailed && (
+                                            <button type="button" onClick={reloadProgress} className="ml-2 font-semibold underline">Pokušaj ponovo</button>
+                                        )}
+                                    </p>
+                                )}
+
+                                {canTrackProgress && <div className="mb-5 rounded-xl bg-purple-50 p-4">
                                     <div className="mb-2 flex items-center justify-between gap-3">
                                         <p className="text-sm font-semibold text-zinc-900">
                                             Progres ove lekcije
@@ -386,7 +398,7 @@ export default function LessonAccordion({
                                     <p className="mt-2 text-xs text-zinc-600">
                                         {currentLessonProgress.completedCount} od {currentLessonProgress.totalCount} sekcija završeno
                                     </p>
-                                </div>
+                                </div>}
 
                                 {loading && (
                                     <p className="py-4 text-sm text-zinc-500">
@@ -432,14 +444,11 @@ export default function LessonAccordion({
 
                                                     {renderBlocks(getBlocks(section.content))}
 
-                                                    {canTrackProgress ? (
+                                                    {canTrackProgress && !loadFailed && (
                                                         <button
                                                             type="button"
-                                                            onClick={() =>
-                                                                isSectionCompleted
-                                                                    ? markSectionIncomplete(String(section.id))
-                                                                    : markSectionCompleted(String(section.id))
-                                                            }
+                                                            disabled={savingIds.includes(String(section.id))}
+                                                            onClick={() => void markSection(String(section.id), !isSectionCompleted)}
                                                             className={`mt-3 rounded-full px-4 py-2 text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 ${
                                                                 isSectionCompleted
                                                                     ? "border border-zinc-300 text-zinc-700 hover:bg-zinc-50"
@@ -450,10 +459,6 @@ export default function LessonAccordion({
                                                                 ? "Vrati sekciju na nezavršeno"
                                                                 : "Označi sekciju kao završenu"}
                                                         </button>
-                                                    ) : (
-                                                        <p className="mt-3 text-sm text-zinc-500">
-                                                            Prijavi se da bi mogla da pratiš svoj napredak.
-                                                        </p>
                                                     )}
                                                 </section>
                                             );

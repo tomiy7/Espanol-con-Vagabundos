@@ -43,7 +43,7 @@ function statusInfo(enrollment: MyEnrollment): StatusInfo {
         case "Frozen":
             return {
                 label: "Pauziran",
-                hint: "Kurs je privremeno zamrznut, lekcije nisu dostupne dok se ne nastavi.",
+                hint: "Kurs je privremeno zamrznut. Već otvorene lekcije možeš da gledaš, nove se otključavaju kad nastaviš.",
                 style: "bg-sky-50 text-sky-700",
             };
         case "Completed":
@@ -114,7 +114,7 @@ function EnrollmentCard({
             </p>
 
             <div className="mt-auto flex flex-wrap gap-2 pt-5">
-                {(enrollment.status === "Active" || enrollment.status === "Completed") && (
+                {(enrollment.status === "Active" || enrollment.status === "Frozen" || enrollment.status === "Completed") && (
                     <Link
                         href={`/courses/${enrollment.courseId}`}
                         className="rounded-full bg-lavender px-5 py-2.5 text-sm font-semibold text-zinc-900 transition hover:bg-lavender-strong"

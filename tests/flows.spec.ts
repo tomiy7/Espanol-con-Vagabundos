@@ -68,11 +68,13 @@ test('[BUG-04] zaboravljena lozinka sa drugačijom veličinom slova u mejlu šal
   await mailToken(request, u.email, 'reset-password');
 });
 
-test('[BUG-20] lozinka duža od 72 bajta: razlika posle 72. znaka se proverava', async ({ request }) => {
-  const base = 'Aa1!' + 'x'.repeat(68);
-  const u = await newStudent(request, base + 'PRAVI-KRAJ');
-  const res = await request.post(`${AUTH}/auth/login`, { data: { identifier: u.username, password: base + 'POGRESAN' } });
-  expect(res.status()).toBe(401);
+test('[BUG-20] lozinka duža od 72 bajta se odbija pri registraciji', async ({ request }) => {
+  const password = 'Aa1!' + 'x'.repeat(69);
+  const username = `b20${Date.now().toString(36)}`;
+  const res = await request.post(`${AUTH}/auth/register`, {
+    data: { username, email: `${username}@example.test`, phone: '0612345678', password, confirmPassword: password, firstName: 'Nova', lastName: 'Osoba', gender: 'Female' },
+  });
+  expect(res.status()).toBe(400);
 });
 
 test('student: ulazak u grupu na rate -> promena plana -> otkazivanje', async ({ page, request }) => {

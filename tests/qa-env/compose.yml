@@ -24,6 +24,7 @@ services:
       ConnectionStrings__Default: Host=db;Port=5432;Database=authdb;Username=postgres;Password=${DB_PASSWORD}
       Jwt__Secret: ${JWT_SECRET}
       Jwt__AccessTokenMinutes: 240
+      RateLimit__AttemptsPerMinute: 1000
       Jwt__RefreshTokenDays: 60
       ServiceAuth__ApiKey: ${AUTH_SERVICE_ADMIN_TOKEN}
       RabbitMq__HostName: rabbitmq
@@ -39,6 +40,10 @@ services:
       Jwt__Secret: ${JWT_SECRET}
       Preview__Secret: ${PREVIEW_SECRET}
       GroupsService__BaseUrl: http://groups.api:8080
+      PaymentsService__BaseUrl: http://payments.api:8080
+      RabbitMq__HostName: rabbitmq
+      RabbitMq__UserName: ${RABBITMQ_USER}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD}
       ASPNETCORE_ENVIRONMENT: Development
   groups.api:
     <<: *svc
@@ -65,6 +70,10 @@ services:
       CoursesService__BaseUrl: http://courses.api:8080
       # Izmisljen racun sa ispravnim kontrolnim brojem; bez racuna servis ne pravi uplatnice (503).
       Payments__Receiver__Account: "160000000123456729"
+      AuthService__BaseUrl: http://auth.api:8080
+      AuthService__ServiceAdminToken: ${AUTH_SERVICE_ADMIN_TOKEN}
+      # Kljuc samo za QA: Notifications njime preuzima uplatnice.
+      ServiceAuth__ApiKey: qa-payments-service-key-0123456789abcdef
       RabbitMq__HostName: rabbitmq
       RabbitMq__UserName: ${RABBITMQ_USER}
       RabbitMq__Password: ${RABBITMQ_PASSWORD}
@@ -78,6 +87,8 @@ services:
       AuthService__ServiceAdminToken: ${AUTH_SERVICE_ADMIN_TOKEN}
       CoursesService__BaseUrl: http://courses.api:8080
       Notifications__FrontendBaseUrl: http://localhost:3100
+      PaymentsService__BaseUrl: http://payments.api:8080
+      PaymentsService__ServiceKey: qa-payments-service-key-0123456789abcdef
       Smtp__Host: mailpit
       Smtp__Port: 1025
       Smtp__UseSsl: "false"

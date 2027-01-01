@@ -1,5 +1,6 @@
 import { errorText } from "../../components/PanelState";
 import { ApiError } from "../../lib/api/http";
+import { formatDate } from "../groups/labels";
 import type { Payment, Plan } from "../../lib/api/payments";
 
 export function paymentsErrorText(error: unknown) {
@@ -15,6 +16,11 @@ export function cancelPaymentErrorText(error: unknown) {
 
 export function formatAmount(amount: number, currency: string | null) {
     return `${amount.toLocaleString("sr-RS")} ${currency ?? "RSD"}`;
+}
+
+/** endsAt nije ukljucen: poslednji dan akcije je trenutak pre njega. */
+export function lastPromotionDay(endsAt: string) {
+    return formatDate(new Date(new Date(endsAt).getTime() - 1).toISOString());
 }
 
 export function paymentStatus(payment: Payment): { label: string; style: string } {

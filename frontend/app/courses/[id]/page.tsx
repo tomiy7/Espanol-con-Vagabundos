@@ -1,14 +1,13 @@
 
 import Link from "next/link";
 import CourseLessonsList from "./CourseLessonsList";
-import BuyEbook from "../../../src/features/payments/BuyEbook";
+import CoursePriceList from "../../../src/features/payments/CoursePriceList";
+import EbookSection from "../../../src/features/payments/EbookSection";
 import { notFound } from "next/navigation";
 import {
-    formatRsd,
     getCourse,
     parseRichText,
     type CourseLessonItem,
-    type CoursePrices,
 } from "../../../src/lib/api/courses";
 import { ArrowLeftIcon } from "../../../src/components/icons";
 import PreviewBanner from "../../../src/components/PreviewBanner";
@@ -116,40 +115,6 @@ function renderContent(content: RichText) {
     });
 }
 
-const PRICE_ROWS: { key: "group" | "pair" | "individual"; label: string }[] = [
-    { key: "group", label: "U grupi" },
-    { key: "pair", label: "U paru" },
-    { key: "individual", label: "Individualno" },
-];
-
-function CoursePriceList({ prices }: { prices: CoursePrices }) {
-    const rows = PRICE_ROWS.flatMap((row) => {
-        const amount = prices[row.key];
-        return amount === null ? [] : [{ ...row, amount }];
-    });
-
-    if (rows.length === 0) {
-        return (
-            <p className="mb-6 text-lg font-semibold text-zinc-700">
-                Cena uskoro
-            </p>
-        );
-    }
-
-    return (
-        <dl className="mb-6 flex flex-col gap-2">
-            {rows.map((row) => (
-                <div key={row.key} className="flex items-baseline justify-between gap-3">
-                    <dt className="text-zinc-600">{row.label}</dt>
-                    <dd className="text-xl font-bold text-zinc-900">
-                        {formatRsd(row.amount)}
-                    </dd>
-                </div>
-            ))}
-        </dl>
-    );
-}
-
 export default async function CoursePage({
                                              params,
                                              searchParams,
@@ -217,7 +182,7 @@ export default async function CoursePage({
                             Cena kursa po osobi
                         </p>
 
-                        <CoursePriceList prices={course.prices} />
+                        <CoursePriceList courseId={course.id} prices={course.prices} />
 
                         <Link
                             href={`/enrollment?courseId=${course.id}`}
@@ -231,20 +196,7 @@ export default async function CoursePage({
                         </p>
 
                         {course.prices.ebook !== null && (
-                            <div className="mt-6 border-t border-zinc-200 pt-6">
-                                <p className="mb-2 font-semibold text-zinc-900">
-                                    E-book uz kurs
-                                </p>
-
-                                <p className="text-sm leading-6 text-zinc-600">
-                                    Dodatni materijal za učenje i vežbanje, uključen u
-                                    cenu kursa. Samo e-book:{" "}
-                                    <span className="font-semibold text-zinc-900">
-                                        {formatRsd(course.prices.ebook)}
-                                    </span>
-                                </p>
-                                <BuyEbook courseId={course.id} />
-                            </div>
+                            <EbookSection courseId={course.id} price={course.prices.ebook} />
                         )}
                     </div>
                 </aside>

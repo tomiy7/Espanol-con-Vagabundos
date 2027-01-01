@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { getPaymentSlip } from "../../lib/api/payments";
+import { saveFile } from "../../lib/saveFile";
 
 /** PDF trazi token u zaglavlju, pa obican link ne radi: fajl se preuzme i sacuva iz memorije. */
 export default function SlipButton({
@@ -19,13 +20,7 @@ export default function SlipButton({
         setBusy(true);
 
         try {
-            const url = URL.createObjectURL(await getPaymentSlip(paymentId));
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = `uplatnica-${referenceNumber}.pdf`;
-            link.click();
-            // Pretrazivac mora da stigne da preuzme fajl pre brisanja iz memorije.
-            setTimeout(() => URL.revokeObjectURL(url), 60_000);
+            saveFile(await getPaymentSlip(paymentId), `uplatnica-${referenceNumber}.pdf`);
         } catch (error) {
             onError(error);
         } finally {

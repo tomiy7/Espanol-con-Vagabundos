@@ -70,8 +70,7 @@ export default function PrivacyPage() {
             <LegalSection title="6. Lokalno skladište pretraživača">
                 <p>
                     Ne koristimo kolačiće za praćenje ni reklame. U lokalnom skladištu tvog pretraživača
-                    (localStorage) čuvamo samo podatke potrebne za rad sajta: oznaku prijave na nalog i napredak
-                    kroz lekcije. Oni se brišu odjavom ili brisanjem podataka pretraživača.
+                    (localStorage) čuvamo samo podatke potrebne za rad sajta: oznaku prijave na nalog. Ona se briše odjavom ili brisanjem podataka pretraživača.
                 </p>
             </LegalSection>
 

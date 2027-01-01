@@ -155,7 +155,8 @@ export async function apiRequest<T>(
                 ...init,
                 headers: requestHeaders,
                 body: body === undefined ? undefined : JSON.stringify(body),
-                signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+                // Fajl (npr. e-knjiga) sme da se preuzima duze.
+                signal: AbortSignal.timeout(blob ? 120_000 : REQUEST_TIMEOUT_MS),
             });
 
             return { response, data: blob && response.ok ? await response.blob() : await parseBody(response) };

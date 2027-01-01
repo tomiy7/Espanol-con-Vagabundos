@@ -28,6 +28,7 @@ import {
     addGroupMember,
     cancelEnrollment,
     completeGroup,
+    dissolveGroup,
     freezeEnrollment,
     getGroup,
     moveGroupMember,
@@ -113,12 +114,18 @@ export default function StaffGroup({
         void run(() => completeGroup(groupId), "Grupa je završena.");
     }
 
+    function handleDissolve() {
+        if (!window.confirm("Zatvoriti praznu grupu? Termini profesora se oslobađaju. Ovo ne može da se poništi.")) return;
+
+        void run(() => dissolveGroup(groupId), "Grupa je zatvorena.");
+    }
+
     function memberName(member: GroupMember) {
         return member.fullName || "Nepoznat polaznik";
     }
 
     function handleFreeze(member: GroupMember) {
-        if (!window.confirm(`Zamrznuti upis: ${memberName(member)}? Polaznik gubi pristup kursu dok se upis ne odmrzne.`)) return;
+        if (!window.confirm(`Zamrznuti upis: ${memberName(member)}? Otvorene lekcije mu ostaju, a nove se ne otključavaju dok se upis ne odmrzne.`)) return;
 
         void run(() => freezeEnrollment(member.enrollmentId), `Upis je zamrznut: ${memberName(member)}.`);
     }
@@ -207,6 +214,17 @@ export default function StaffGroup({
                                 className="mt-6 rounded-full bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-zinc-700 disabled:opacity-50"
                             >
                                 Pokreni grupu
+                            </button>
+                        )}
+
+                        {data.type === "Group" && ["Forming", "Ready"].includes(data.status) && data.members.every((m) => m.status === "Cancelled") && (
+                            <button
+                                type="button"
+                                disabled={busy}
+                                onClick={handleDissolve}
+                                className="mt-6 rounded-full border border-zinc-200 px-5 py-2.5 text-sm font-medium text-zinc-700 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                            >
+                                Zatvori praznu grupu
                             </button>
                         )}
 
@@ -355,7 +373,7 @@ export default function StaffGroup({
 
                     <GroupHistory
                         key={`${data.id}-history`}
-                        groupId={data.id}
+                        entityId={data.id}
                         actorName={(id) =>
                             id === user?.id ? "ti" : staff.data?.professors.find((p) => p.id === id)?.fullName ?? "administrator"
                         }
