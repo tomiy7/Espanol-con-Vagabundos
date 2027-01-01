@@ -13,7 +13,7 @@ namespace PaymentsService.API.Controllers;
 public sealed record CreatePromotionRequest(
     [Required] string Name, int Percent, Guid? CourseId, PriceType? Type, DateTime? StartsAt, [Required] DateTime? EndsAt);
 
-// Akcije unosi i prekida osoblje (profesor ili admin).
+// Akcije unosi, prekida i ponistava osoblje (profesor ili admin).
 [ApiController]
 [Authorize(Roles = Roles.Staff)]
 [Route("payments/promotions")]
@@ -44,6 +44,17 @@ public class PromotionsController(PromotionCommands commands, PromotionQueries q
     public async Task<IActionResult> End(Guid promotionId, CancellationToken cancellationToken)
     {
         await commands.Handle(new EndPromotionCommand(promotionId, CurrentUserId), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("{promotionId:guid}/void")]
+    [ErrorCode(ErrorCodes.CannotEndPromotion)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Void(Guid promotionId, CancellationToken cancellationToken)
+    {
+        await commands.Handle(new VoidPromotionCommand(promotionId, CurrentUserId), cancellationToken);
         return NoContent();
     }
 }

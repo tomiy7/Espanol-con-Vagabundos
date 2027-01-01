@@ -60,6 +60,14 @@ public sealed class PaymentCommands
             _plans.Update(plan);
         }
 
+        // Ucenik je platio po staroj uplatnici za e-knjigu: nova bi naplatila istu knjigu jos jednom.
+        if (wasCancelled && payment.ProductType == ProductType.Ebook)
+        {
+            foreach (var other in (await _payments.GetByUserIdAsync(payment.UserId)).Where(p =>
+                         p.ProductType == ProductType.Ebook && p.CourseId == payment.CourseId && p.Status == PaymentStatus.Pending))
+                other.Cancel();
+        }
+
         _audit.Add(command.ConfirmedByUserId, "ConfirmPayment", "Payment", payment.Id, wasCancelled ? "wasCancelled=true" : null);
 
         cancellationToken.ThrowIfCancellationRequested();

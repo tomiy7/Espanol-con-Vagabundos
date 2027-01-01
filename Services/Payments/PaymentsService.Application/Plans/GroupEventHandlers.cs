@@ -185,8 +185,8 @@ public sealed class GroupEventHandlers
     private async Task<GroupSchedule> ApplySchedule(
         Guid groupId, Guid courseId, DateTime firstLessonAt, DateTime occurredAt, CancellationToken cancellationToken)
     {
-        var firstLesson = AsUtc(firstLessonAt);
-        var asOf = AsUtc(occurredAt);
+        var firstLesson = UtcDates.AsUtc(firstLessonAt);
+        var asOf = UtcDates.AsUtc(occurredAt);
 
         var schedule = await _schedules.GetAsync(groupId, cancellationToken);
         if (schedule is null)
@@ -204,7 +204,4 @@ public sealed class GroupEventHandlers
 
         return schedule;
     }
-
-    private static DateTime AsUtc(DateTime value) =>
-        value.Kind == DateTimeKind.Utc ? value : DateTime.SpecifyKind(value.ToUniversalTime(), DateTimeKind.Utc);
 }

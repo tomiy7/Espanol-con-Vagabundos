@@ -9,6 +9,8 @@ public sealed record CreatePromotionCommand(
 
 public sealed record EndPromotionCommand(Guid PromotionId, Guid StaffUserId);
 
+public sealed record VoidPromotionCommand(Guid PromotionId, Guid StaffUserId);
+
 public sealed record PromotionDto(
     Guid Id, string Name, int Percent, Guid? CourseId, PriceType? Type, DateTime StartsAt, DateTime EndsAt,
     DateTime? EndedAt, PromotionStatus Status, Guid CreatedByUserId, DateTime CreatedAt)
@@ -17,7 +19,7 @@ public sealed record PromotionDto(
         p.Id, p.Name, p.Percent, p.CourseId, p.Type, p.StartsAt, p.EndsAt, p.EndedAt, p.StatusAt(now), p.CreatedByUserId, p.CreatedAt);
 }
 
-// Osoblje unosi i prekida akcije. Izdate uplatnice se ne menjaju.
+// Osoblje unosi, prekida i ponistava akcije. Izdate uplatnice se ne menjaju.
 public sealed class PromotionCommands(IPromotionRepository promotions, ICoursePricing pricing, IAuditTrail audit)
 {
     public async Task<PromotionDto> Handle(CreatePromotionCommand command, CancellationToken cancellationToken)
@@ -44,6 +46,14 @@ public sealed class PromotionCommands(IPromotionRepository promotions, ICoursePr
         var promotion = await promotions.GetByIdAsync(command.PromotionId, cancellationToken) ?? throw NotFoundException.Promotion();
         promotion.End(DateTime.UtcNow);
         audit.Add(command.StaffUserId, "EndPromotion", "Promotion", promotion.Id);
+        await promotions.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task Handle(VoidPromotionCommand command, CancellationToken cancellationToken)
+    {
+        var promotion = await promotions.GetByIdAsync(command.PromotionId, cancellationToken) ?? throw NotFoundException.Promotion();
+        promotion.Void(DateTime.UtcNow);
+        audit.Add(command.StaffUserId, "VoidPromotion", "Promotion", promotion.Id);
         await promotions.SaveChangesAsync(cancellationToken);
     }
 }

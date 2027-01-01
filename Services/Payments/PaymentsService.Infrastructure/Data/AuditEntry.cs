@@ -1,7 +1,7 @@
 namespace PaymentsService.Infrastructure.Data;
 
 // Zapis o osetljivoj akciji osoblja (ko, sta, nad cim, kada). Nije domenski agregat,
-// pa zivi u Infrastructure sloju; Application vidi samo IAuditLog i AuditEntryDto.
+// pa zivi u Infrastructure sloju; Application vidi samo IAuditTrail i AuditEntryDto.
 public class AuditEntry
 {
     public Guid Id { get; set; }

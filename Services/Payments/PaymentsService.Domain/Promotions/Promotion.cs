@@ -79,6 +79,15 @@ public class Promotion
         EndedAt = now;
     }
 
+    // Pogresno uneta akcija: kao da nikad nije vazila, ni za one koji su se vec upisali. Moze i posle prekida.
+    public void Void(DateTime now)
+    {
+        if (EndedAt <= StartsAt)
+            throw new PaymentsDomainException("The promotion is already void.");
+
+        EndedAt = now < StartsAt ? now : StartsAt;
+    }
+
     public PromotionStatus StatusAt(DateTime at) =>
         at >= EndsAt || at >= EndedAt ? PromotionStatus.Ended
         : at < StartsAt ? PromotionStatus.Scheduled

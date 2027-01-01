@@ -24,9 +24,10 @@ Nije obuhvaćeno: paketi, kodovi za popust, popust za određenog učenika, izmen
 - Kraj nije uključen: akcija do 10. januara u 00:00 ne važi 10. januara.
 - Ako ih važi više, primenjuje se najveći popust. Ne sabiraju se.
 - Cena se prvo zaokruži na ceo dinar, pa se izračuna popust, takođe u celim dinarima.
-- Akcija se ne menja, nego se prekine i unese nova. Izdate uplatnice ostaju iste. Unos i prekid idu u evidenciju (`audit`).
+- Akcija se ne menja, nego se prekine i unese nova. Izdate uplatnice ostaju iste. Unos, prekid i poništavanje idu u evidenciju (`audit`).
+- Pogrešno uneta akcija se poništava (`void`): ko još nema uplatnicu plaća bez tog popusta.
 - **Važi akcija iz trenutka upisa**, i kad se grupa potvrdi kasnije ili se akcija u međuvremenu prekine. Ko se upisao pre akcije
-  nema popust. U paru se za oba partnera računa upis onoga ko je poslao poziv. Premeštanje u drugu grupu ne menja vreme upisa.
+  nema popust. U paru se za oba partnera računa dan kad je poslat poziv koji je prihvaćen. Premeštanje u drugu grupu ne menja vreme upisa.
 - Pamti se samo popust: redovna cena je ona koja važi kad se uplatnica izdaje, pa je ne treba menjati dok neko čeka potvrdu grupe.
 - Iznos je zaključan posle izdavanja: promena načina plaćanja, nova uplatnica i premeštanje ga ne menjaju.
 - Neplaćena uplatnica za e-knjigu zadržava svoj iznos. Učenik može da je poništi i zatraži novu.
@@ -46,6 +47,6 @@ Nije obuhvaćeno: paketi, kodovi za popust, popust za određenog učenika, izmen
 | Courses ne radi (cena) | `503 PRICING_UNAVAILABLE` |
 | Akcija nije ispravna / već je završena | `400 INVALID_PROMOTION` / `400 CANNOT_END_PROMOTION` |
 | Nije plaćeno | `403 NO_EBOOK_ACCESS` |
-| Kurs nema e-knjigu, ili fajl ne postoji | `404 EBOOK_NOT_FOUND` |
+| Kurs nema e-knjigu | `404 EBOOK_NOT_FOUND` |
 | Payments ne radi | `503 ACCESS_CHECK_UNAVAILABLE` |
-| Directus ne radi, ili token nije podešen ili nema prava | `503 EBOOK_UNAVAILABLE` |
+| Directus ne radi, token nije podešen ili nema prava, ili je fajl obrisan (Directus ta dva slučaja ne razlikuje) | `503 EBOOK_UNAVAILABLE` |

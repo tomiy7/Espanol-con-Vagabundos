@@ -281,14 +281,15 @@ Kurs uključuje e-knjigu.
   Vraća `courseId, type, currency, listPrice, discount, total, promotion: { name, percent, endsAt } | null`. Kad cena nije uneta,
   `listPrice` i `total` su `null`. Precrtana cena je `listPrice`, a prikazuje se samo kad je `discount > 0`.
 - Popust se računa samo na serveru. Uplatnica za kurs koristi akciju koja je važila **kad se učenik upisao**, i kad se grupa potvrdi kasnije:
-  uz cenu napisati da važi za upis do kraja akcije. U paru se za oba partnera računa upis onoga ko je poslao poziv.
+  uz cenu napisati da važi za upis do kraja akcije. U paru se za oba partnera računa dan kad je poslat poziv koji je prihvaćen.
 - Neplaćena uplatnica za e-knjigu zadržava stari iznos; za novu cenu je poništiti pa zatražiti ponovo.
 
 | Ruta (osoblje) | Napomena |
 |---|---|
 | `GET /payments/promotions` | `id, name, percent, courseId, type, startsAt, endsAt, endedAt, status, createdByUserId, createdAt`. Status: `Scheduled` · `Active` · `Ended` |
 | `POST /payments/promotions` | `{ name, percent, courseId?, type?, startsAt?, endsAt }` → `201`. `percent` 1–90. Bez kursa ili tipa = za sve, bez početka = odmah |
-| `POST /payments/promotions/{id}/end` | Prekida akciju, `204`. Izmene nema: prekinuti i uneti novu |
+| `POST /payments/promotions/{id}/end` | Prekida akciju, `204`. Ko se upisao dok je važila, zadržava popust. Izmene nema: prekinuti i uneti novu |
+| `POST /payments/promotions/{id}/void` | Poništava pogrešno unetu akciju, `204`. Ko još nema uplatnicu plaća bez nje, izdate uplatnice ostaju iste. Može i posle prekida; ponovljeno → `400 CANNOT_END_PROMOTION` |
 
 `endsAt` nije uključen, a datum bez vremena je ponoć po UTC. Za „do 10. januara uključivo“ poslati ponoć 11. januara po lokalnom vremenu, sa zonom.
 

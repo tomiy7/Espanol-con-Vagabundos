@@ -127,6 +127,46 @@ public class PromotionTests(PaymentsFactory factory) : PaymentsTestBase(factory)
         Assert.Equal(4000, Plans().Single(p => p.UserId == member.UserId).Total);
     }
 
+    // Pogresno uneta akcija: ko jos nema uplatnicu placa bez nje, a izdate uplatnice se ne menjaju.
+    [IntegrationTheory]
+    [InlineData(false)]
+    [InlineData(true)] // vec prekinuta
+    public async Task Voided_promotion_no_longer_counts_for_students_without_a_slip(bool endedFirst)
+    {
+        var course = Factory.Pricing.AddCourse();
+        var waitingCourse = Factory.Pricing.AddCourse(group: null);
+        var promotion = await Promote(50, startsAt: DateTime.UtcNow.AddHours(-3));
+        var issued = await Issued(course);
+        var waiting = Member() with { EnrolledAt = DateTime.UtcNow.AddHours(-1) };
+        await Publish(Confirmed(waitingCourse, "Group", FirstLesson, waiting));
+        await Eventually(() => Plans().Any(p => p.UserId == waiting.UserId), "plan waits for the price");
+        if (endedFirst)
+            await AssertStatus(HttpStatusCode.NoContent, await Post(Staff, $"/payments/promotions/{promotion}/end"));
+
+        await AssertStatus(HttpStatusCode.Forbidden, await Post(TestUser.Student(), $"/payments/promotions/{promotion}/void"));
+        await AssertStatus(HttpStatusCode.NoContent, await Post(Staff, $"/payments/promotions/{promotion}/void"));
+
+        Factory.Pricing.Set(waitingCourse, 15000, 11000, 8000, 1500);
+        await Eventually(() => Plans().Single(p => p.UserId == waiting.UserId).Status == PlanStatus.Issued, "plan is issued");
+        Assert.Equal(8000, Plans().Single(p => p.UserId == waiting.UserId).Total);
+        Assert.Equal(4000, Plans().Single(p => p.UserId == issued.UserId).Total);
+        await AssertQuote(course, "Group", 8000, 0);
+        await AssertProblem(HttpStatusCode.BadRequest, "CANNOT_END_PROMOTION", await Post(Staff, $"/payments/promotions/{promotion}/void"));
+        await AssertStatus(HttpStatusCode.NotFound, await Post(Staff, $"/payments/promotions/{Guid.NewGuid()}/void"));
+        Assert.Equal("VoidPromotion", (await Json(await Get(Staff, $"/payments/audit?entityId={promotion}")))[0].GetProperty("action").GetString());
+    }
+
+    [IntegrationFact]
+    public async Task Voided_scheduled_promotion_never_starts()
+    {
+        var promotion = await Promote(50, startsAt: DateTime.UtcNow.AddDays(1));
+
+        await AssertStatus(HttpStatusCode.NoContent, await Post(Staff, $"/payments/promotions/{promotion}/void"));
+
+        var all = await Json(await Get(Staff, "/payments/promotions"));
+        Assert.Equal("Ended", all.EnumerateArray().Single(p => p.GetProperty("id").GetGuid() == promotion).GetProperty("status").GetString());
+    }
+
     // Ucenik placa po akciji koju je video kad se upisao, kad god da je grupa potvrdjena.
     [IntegrationTheory]
     [InlineData(-60, true, 4000)] // upis tokom akcije, a potvrda posle nje
@@ -237,6 +277,33 @@ public class PromotionTests(PaymentsFactory factory) : PaymentsTestBase(factory)
 
         await AssertStatus(HttpStatusCode.Created, response);
         Assert.Equal(end, (await Json(response)).GetProperty("endsAt").GetDateTime().ToUniversalTime());
+    }
+
+    // Ucenik je platio po staroj uplatnici, a u medjuvremenu napravio novu: ne sme da plati dvaput.
+    [IntegrationFact]
+    public async Task Paying_a_cancelled_ebook_slip_cancels_the_new_one()
+    {
+        var course = Factory.Pricing.AddCourse();
+        var otherCourse = Factory.Pricing.AddCourse();
+        var buyer = TestUser.Student();
+        var otherBuyer = TestUser.Student();
+        async Task<Guid> Buy(TestUser user, Guid courseId) =>
+            (await Json(await Post(user, "/payments", new { courseId, productType = "Ebook", payerName = "Ana" })))
+            .GetProperty("paymentId").GetGuid();
+
+        var old = await Buy(buyer, course);
+        await AssertStatus(HttpStatusCode.NoContent, await Post(buyer, $"/payments/{old}/cancel"));
+        var replacement = await Buy(buyer, course);
+        var otherBook = await Buy(buyer, otherCourse);
+        var otherPerson = await Buy(otherBuyer, course);
+
+        await AssertStatus(HttpStatusCode.NoContent, await Post(Staff, $"/payments/{old}/confirm"));
+
+        PaymentStatus Status(TestUser user, Guid id) => PaymentsOf(user.Id).Single(p => p.Id == id).Status;
+        Assert.Equal(PaymentStatus.Completed, Status(buyer, old));
+        Assert.Equal(PaymentStatus.Cancelled, Status(buyer, replacement));
+        Assert.Equal(PaymentStatus.Pending, Status(buyer, otherBook));
+        Assert.Equal(PaymentStatus.Pending, Status(otherBuyer, otherPerson));
     }
 
     [IntegrationFact]
