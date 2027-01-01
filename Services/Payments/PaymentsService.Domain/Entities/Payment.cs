@@ -27,6 +27,13 @@ public class Payment : AggregateRoot
     public int? InstallmentNumber { get; private set; }
     public DateTime? DueAt { get; private set; }
 
+    // Rok je dogovorilo osoblje, pa ga promena datuma prvog casa ne dira.
+    public bool DueAtFixed { get; private set; }
+
+    // Kada je najavljen mejl sa uplatnicom, odnosno podsetnik (najvise jednom po uplati).
+    public DateTime? SlipSentAt { get; private set; }
+    public DateTime? OverdueReminderSentAt { get; private set; }
+
     private Payment() { }
 
     // E-knjiga (placa se odmah, bez roka). Iznos dolazi sa servera (Courses), nikad od klijenta.
@@ -55,7 +62,7 @@ public class Payment : AggregateRoot
     }
 
     // Rata (ili cela suma) kursa iz plana.
-    public static Payment ForInstallment(PaymentPlan plan, Installment installment, DateTime now)
+    public static Payment ForInstallment(PaymentPlan plan, Installment installment, DateTime now, bool dueAtFixed = false)
     {
         if (installment.Amount <= 0)
             throw new PaymentsDomainException("Installment amount must be positive.");
@@ -73,7 +80,8 @@ public class Payment : AggregateRoot
             PlanId = plan.Id,
             EnrollmentId = plan.EnrollmentId,
             InstallmentNumber = installment.Number,
-            DueAt = installment.DueAt
+            DueAt = installment.DueAt,
+            DueAtFixed = dueAtFixed
         };
     }
 
@@ -113,8 +121,23 @@ public class Payment : AggregateRoot
         if (Status != PaymentStatus.Pending)
             throw new PaymentsDomainException("Only pending payments can be rescheduled.");
 
+        // Rok sa vec poslate uplatnice moze samo da se produzi: ucenik drugi datum nije dobio,
+        // a podsetnik bi stigao pre roka koji na uplatnici pise.
+        if (DueAtFixed || (SlipSentAt is not null && dueAt < DueAt))
+            return;
+
         DueAt = dueAt;
     }
+
+    // Oznaka "mejl je najavljen" snima se zajedno sa porukom, pa isti mejl ne ide dvaput.
+    public void MarkSlipSent(DateTime now) => SlipSentAt ??= EnsurePending(now);
+
+    public void MarkOverdueReminderSent(DateTime now) => OverdueReminderSentAt ??= EnsurePending(now);
+
+    private DateTime EnsurePending(DateTime now) =>
+        Status == PaymentStatus.Pending
+            ? now
+            : throw new PaymentsDomainException("Mails are sent only for pending payments.");
 
     // Zakasnela = neplacena posle roka. Racuna se pri citanju (nema pozadinskog posla);
     // posledica je samo oznaka za osoblje, ucenik se ne izbacuje.

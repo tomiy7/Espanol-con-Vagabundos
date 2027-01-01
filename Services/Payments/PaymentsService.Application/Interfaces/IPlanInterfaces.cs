@@ -15,10 +15,11 @@ public interface IPaymentPlanRepository : IAsyncRepository<PaymentPlan>
     Task<List<PaymentPlan>> SearchAsync(PlanFilter filter, CancellationToken cancellationToken);
 }
 
-// Filter za listu planova u admin panelu (sve opciono).
+// Filter za listu planova u admin panelu (sve opciono). OverdueAt: samo planovi koji u tom
+// trenutku imaju zakasnelu uplatu.
 public sealed record PlanFilter(
     PlanStatus? Status = null, Guid? CourseId = null, Guid? GroupId = null, bool? NeedsReview = null,
-    Guid? UserId = null, int Take = 200);
+    Guid? UserId = null, int Take = 200, DateTime? OverdueAt = null);
 
 public interface IGroupScheduleRepository
 {
@@ -26,8 +27,13 @@ public interface IGroupScheduleRepository
     Task AddAsync(GroupSchedule schedule, CancellationToken cancellationToken);
 }
 
+// Zakasnela uplata i grupa njenog plana.
+public sealed record OverduePayment(Payment Payment, Guid GroupId);
+
 public interface IPlanPaymentQueries
 {
+    // Sve neplacene uplate kursa sa rokom pre now, najstariji rok prvi.
+    Task<List<OverduePayment>> GetOverdueAsync(DateTime now, Guid? courseId, Guid? groupId, CancellationToken cancellationToken);
     Task<List<Payment>> GetByPlanAsync(Guid planId, CancellationToken cancellationToken);
     Task<List<Payment>> GetByPlansAsync(IReadOnlyCollection<Guid> planIds, CancellationToken cancellationToken);
 }

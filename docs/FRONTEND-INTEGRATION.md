@@ -57,7 +57,8 @@ Konflikti i kako ih rešiti:
 ### Backend je spreman, ekrani nedostaju
 
 - [ ] „Moje uplate“: `GET /payments/plans/mine`, PDF uplatnice, promena odjednom/rate.
-- [ ] Osoblje: planovi sa filterima, zakasnele uplate, `needsReview` i beleženje odluke.
+- [ ] Osoblje: planovi sa filterima, `needsReview` i beleženje odluke, ponovno izdavanje rate.
+- [ ] Osoblje: ko kasni sa uplatom (`GET /payments/overdue`, ima i kontakt). Zatvaranje prazne grupe.
 - [ ] Osoblje: pretraga učenika pri dodavanju u grupu, premeštanje u drugu grupu ([§4](#premeštanje-u-drugu-grupu)).
 - [ ] „Pozivi za mene“: `GET /invitations/mine`, npr. posle prve prijave.
 - [ ] Kupovina e-knjige. Dodela termina za par i individualno. Pregled audit loga.
@@ -75,6 +76,7 @@ cd frontend && npm install && npm run dev      # .env.local po uzoru na .env.exa
 U `.env` obavezno: `DB_PASSWORD`, `JWT_SECRET` (bar 32 znaka), `RABBITMQ_PASSWORD`, `AUTH_SERVICE_ADMIN_TOKEN` (bar 32 znaka,
 inače Auth ne startuje; prazno = nema imena i kontakata), `DIRECTUS_ADMIN_EMAIL`, `DIRECTUS_ADMIN_PASSWORD` i **`DIRECTUS_SECRET`**
 (nema ga u `.env.example`). Za uplatnice treba i `PAYMENT_RECEIVER_ACCOUNT` (ispravan račun, 18 cifara), inače `503`.
+Mejlovi o uplatama traže i `PAYMENTS_SERVICE_TOKEN` (nasumičan, bar 32 znaka); bez njega uplatnice rade, ali mejlovi čekaju.
 `.env` se nikad ne komituje.
 
 | Šta | Adresa | Provera |
@@ -204,6 +206,7 @@ Gde ga uključiti:
 2. Grupa sa 3 člana postaje `Ready` (najviše 6).
 3. Osoblje: `PUT /groups/{id}/planned-start`. Dovoljno članova + datum = grupa je **potvrđena** (`confirmedAt`).
 4. Payments pravi plan i uplate, obično za par sekundi. Ako cena nije uneta, plan je `AwaitingPrice` dok se ne unese.
+   Uplatnica stiže i **mejlom** u roku od par minuta, vidi [Mejlovi o uplatama](#mejlovi-o-uplatama).
 5. Učenik: `GET /payments/plans/mine` → `GET /payments/{id}/slip`. Osoblje: `POST /payments/{id}/confirm`.
 6. Osoblje: `POST /groups/{id}/start` → upis je `Active`, prve 3 lekcije su otvorene, zatim još 3 svake nedelje.
 
@@ -221,6 +224,19 @@ učenicima.
 - Potvrđena grupa ne sme pasti sa 3 na 2 člana. Rok formiranja ciljne grupe ovde ne važi.
 - Upis, način plaćanja i uplate ostaju isti. Rokovi neplaćenih uplata prate datum nove grupe, uz malo kašnjenje. Učenik dobija mejl.
 - `400 CANNOT_MOVE_MEMBER` · `404 GROUP_NOT_FOUND` / `ENROLLMENT_NOT_FOUND` · `409` osvežiti obe grupe i ponuditi ponovo.
+
+### Mejlovi o uplatama
+
+Šalju se sami, front ne zove ništa. U prilogu je PDF, a dugme vodi na početnu stranu sajta.
+
+| Mejl | Kada |
+|---|---|
+| Uplatnica za ceo iznos ili prvu ratu | Čim se izda |
+| Uplatnica za drugu ratu | 7 dana pre roka |
+| Nova uplatnica | Posle promene načina plaćanja ili ponovnog izdavanja; kaže da staru ne koristi |
+| Podsetnik | Jednom, 2 dana posle roka |
+
+Za uplatu koja je plaćena ili poništena, ili dok je plan na pregledu (`needsReview`), mejl ne ide.
 
 ### Par
 
@@ -325,6 +341,7 @@ Kurs uključuje e-knjigu. 🔜 Preuzimanje fajla još ne postoji.
 | `POST /groups/{id}/assign-professor-slot` | osoblje | `{ slotIndex, dayOfWeek, time, professorId }` → `204` |
 | `PUT /groups/{id}/planned-start` | osoblje | `{ plannedStartAt }` → `204`; budućnost, najviše godinu dana |
 | `POST /groups/{id}/start` | osoblje | `{ force?, unlockStartsAt? }` → `204`; `force` = i ispod 3 člana |
+| `POST /groups/{id}/dissolve` | osoblje | `204`. Samo prazna otvorena grupa koja nije počela, inače `400 CANNOT_DISSOLVE`. Oslobađa termine |
 | `POST /groups/{id}/complete` | osoblje | `204`; teško se vraća, tražiti potvrdu |
 | `GET /audit?entityId=&actorUserId=&take=` | osoblje | Ko je šta uradio; najviše 200 |
 
@@ -349,9 +366,12 @@ Kurs uključuje e-knjigu. 🔜 Preuzimanje fajla još ne postoji.
 | `PUT /payments/plans/{id}/kind` | vlasnik, osoblje | `{ kind }` → `204`. `409 PLAN_HAS_PAYMENTS` |
 | `POST /payments/{id}/cancel` | osoblje; učenik svoju e-knjigu | `204` |
 | `POST /payments/{id}/confirm` | osoblje | `204`. `400 CANNOT_CONFIRM` ako je već potvrđena |
+| `POST /payments/{id}/reissue` | osoblje | `{ dueAt? }` → `201` nova uplata. `400 CANNOT_REISSUE` |
 | `GET /payments/pending` · `/course/{courseId}` | osoblje | Lista na čekanju · uplate kursa |
 | `GET /payments/plans?status=&courseId=&groupId=&needsReview=&overdue=` | osoblje | Planovi za panel |
 | `POST /payments/plans/{id}/resolve-review` | osoblje | `{ resolution }` → `204` |
+| `GET /payments/overdue?courseId=&groupId=` | osoblje | Ko kasni, najduže kašnjenje prvo |
+| `GET /payments/audit?entityId=&actorUserId=&take=` | osoblje | Ko je šta uradio; `entityId` = uplata ili plan; najviše 200 |
 
 - Uplata: `id, userId, courseId, productType, amount, currency, referenceNumber, status, planId, enrollmentId, installmentNumber,
   dueAt, isOverdue, createdAt, confirmedAt`. Status: `Pending` · `Completed` · `Cancelled`.
@@ -360,7 +380,16 @@ Kurs uključuje e-knjigu. 🔜 Preuzimanje fajla još ne postoji.
 - PDF traži token u zaglavlju, pa običan link ne radi: `fetch` → `blob()` → `URL.createObjectURL`. `apiRequest` čita telo kao tekst,
   pa za PDF treba poseban poziv.
 - Rokovi: cela suma ili prva rata 3 dana pre prvog časa, druga rata 30 dana posle. `isOverdue` je samo oznaka, niko se ne izbacuje.
-- `needsReview`: nešto je plaćeno, a upis je otkazan ili grupa rasformirana. Osoblje odlučuje i upisuje odluku.
+- **Ponovno izdavanje:** ista rata i iznos, nov poziv na broj, stara uplatnica više ne važi. Bez `dueAt` ostaje stari rok, ali najmanje
+  3 dana od danas. Može samo za poslednju uplatnicu te rate; ne može za plaćenu ratu, otkazan plan ni e-knjigu.
+- Kašnjenje: `paymentId, planId, userId, courseId, groupId, fullName, email, phone, installmentNumber, amount, currency,
+  referenceNumber, dueAt, daysOverdue, reminderSentAt`. Kontakt je `null` kad Auth ne odgovara.
+- Audit `action`: `ConfirmPayment` · `CancelPayment` · `ReissuePayment` · `ChangePlanKind` · `ResolveReview`.
+- `needsReview`: nešto je plaćeno, a upis je otkazan ili grupa rasformirana, ili je plaćena uplatnica koja više ne važi.
+  Osoblje odlučuje i upisuje odluku.
+- **Plaćena stara uplatnica:** osoblje je normalno potvrđuje (`confirm`). Nove uplatnice koje bi naplatile isto tada se same
+  poništavaju, a ako je plaćen samo deo, pojavljuje se uplatnica za ostatak. Posle potvrde ponovo učitati plan.
+- **Rok i promena datuma časa:** rok koji je osoblje izabralo (`dueAt`) se ne menja, a rok već poslate uplatnice može samo da se produži.
 
 ---
 
@@ -395,14 +424,14 @@ Dva oblika. `getErrorCode` u `http.ts` već čita oba:
 | `CANNOT_ACCEPT_INVITATION` / `CANNOT_DECLINE_INVITATION` | Na ovaj poziv više ne može da se odgovori. |
 | `CANNOT_CHANGE_PAYMENT_PLAN` | Grupa je potvrđena; način plaćanja menjaš u „Moje uplate“. |
 | `CANNOT_CREATE_GROUP` · `CANNOT_ADD_MEMBER` · `CANNOT_MOVE_MEMBER` · `CANNOT_ASSIGN` | Grupa nije napravljena, proveri termine. · Polaznik ne može da se doda. · Polaznik ne može da se premesti u ovu grupu. · Termin ne može da se dodeli. |
-| `CANNOT_SCHEDULE` · `CANNOT_START` · `CANNOT_COMPLETE` | Datum nije ispravan ili je grupa već počela. · Grupa ne može da se pokrene. · Grupa ne može da se zatvori. |
+| `CANNOT_SCHEDULE` · `CANNOT_START` · `CANNOT_COMPLETE` · `CANNOT_DISSOLVE` | Datum nije ispravan ili je grupa već počela. · Grupa ne može da se pokrene. · Grupa ne može da se zatvori. · Zatvara se samo prazna grupa koja nije počela. |
 | `CANNOT_CANCEL` · `CANNOT_FREEZE` · `CANNOT_UNFREEZE` | Ovo ne može da se otkaže. · Upis ne može da se zamrzne. · Upis ne može da se nastavi. |
 | `ENROLLMENT_NOT_FOUND` · `GROUP_NOT_FOUND` · `PAYMENT_NOT_FOUND` · `PLAN_NOT_FOUND` | Traženi podatak ne postoji. |
 | `ALREADY_OWNED` | Već imaš ovu e-knjigu ili kurs. |
 | `INVALID_PAYMENT` · `COURSE_PAYMENT_IS_AUTOMATIC` | E-knjiga nije u prodaji. · Uplatnica za kurs stiže sama. |
 | `NO_PAYMENT_SLIP` · `PAYMENT_SLIPS_UNAVAILABLE` | Uplata je već plaćena ili poništena. · Uplatnice trenutno nisu dostupne. |
 | `PLAN_HAS_PAYMENTS` · `CANNOT_CHANGE_PLAN` | Deo je već plaćen, javi se školi. · Način plaćanja više ne može da se menja. |
-| `CANNOT_CONFIRM` · `CANNOT_RESOLVE_REVIEW` | Uplata je već potvrđena. · Odluka ne može da se sačuva. |
+| `CANNOT_CONFIRM` · `CANNOT_RESOLVE_REVIEW` · `CANNOT_REISSUE` | Uplata je već potvrđena. · Odluka ne može da se sačuva. · Ova rata ne može ponovo da se izda. |
 
 Opšti: `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `VALIDATION_FAILED`, `BUSINESS_RULE_VIOLATION`, `INVALID_COURSE_ID`,
 `INTERNAL_ERROR`.
@@ -438,6 +467,8 @@ API deo svih scenarija prošao je 2026-12-29 na čistom okruženju. Ekrane na fr
   dobija `404` → pozvani prihvata.
 - [ ] **Individualno:** profesor iz liste → prijava se vidi kod njega kroz filter `professorId` → dodela termina.
 - [ ] **Premeštanje:** 4 + 3 → premestiti jednog → učenik ima isti upis i istu uplatnicu, sa rokom po novoj grupi, i mejl o novim terminima.
+- [ ] **Mejl o uplati:** datum grupe → uplatnica sa PDF-om u Mailpit-u → promena načina plaćanja → stiže „Nova uplatnica“.
+- [ ] **Ponovno izdavanje:** osoblje poništi ratu → `reissue` → učenik vidi novu uplatu i dobija mejl.
 - [ ] **E-knjiga:** dva klika vraćaju istu uplatu; polaznik koji ima kurs dobija `ALREADY_OWNED`.
 - [ ] **Prava:** polaznik na `/admin` i `/professor`, tuđa uplatnica → `404`, potvrda uplate kao polaznik → `403`.
 - [ ] **Pad servisa:** `docker compose stop payments.api` → jasna poruka i „pokušaj ponovo“, bez odjave.
@@ -454,7 +485,6 @@ Ništa odavde još ne postoji i **nema rokova**. Oblik ruta može da se promeni,
 
 | Šta | Uticaj na front | Šta može unapred |
 |---|---|---|
-| Mejl sa uplatnicom (3b) | Link iz mejla vodi na uplate | Stranica „Moje uplate“ |
 | Akcije i popusti (3c), `GET /pricing/quote` | Stara i nova cena; ekran za unos akcija | Prikaz `listPrice`, `discount`, `total` |
 | Cene u drugim valutama (3d) | Samo informativno, plaća se u RSD | Cene formatirati na jednom mestu |
 | Progres na serveru (`/progress/...`) i završetak kursa | Zamenjuje progres iz pregledača | Držati ga iza `useLessonProgress` |

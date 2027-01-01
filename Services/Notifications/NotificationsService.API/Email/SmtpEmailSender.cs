@@ -45,7 +45,10 @@ public sealed class SmtpEmailSender : IEmailSender
             throw new EmailRecipientRejectedException("The email address is invalid.", e);
         }
         mime.Subject = message.Subject;
-        mime.Body = new BodyBuilder { HtmlBody = message.Html, TextBody = message.Text }.ToMessageBody();
+        var body = new BodyBuilder { HtmlBody = message.Html, TextBody = message.Text };
+        if (message.Attachment is { } file)
+            body.Attachments.Add(file.FileName, file.Content, ContentType.Parse(file.ContentType));
+        mime.Body = body.ToMessageBody();
 
         using var client = new SmtpClient { Timeout = 15_000 };
         var security = SecurityFor(_options);

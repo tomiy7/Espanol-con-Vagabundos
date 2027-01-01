@@ -42,6 +42,9 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(p => p.EnrollmentId).HasColumnName("enrollment_id");
         builder.Property(p => p.InstallmentNumber).HasColumnName("installment_number");
         builder.Property(p => p.DueAt).HasColumnName("due_at");
+        builder.Property(p => p.DueAtFixed).HasColumnName("due_at_fixed").HasDefaultValue(false).IsRequired();
+        builder.Property(p => p.SlipSentAt).HasColumnName("slip_sent_at");
+        builder.Property(p => p.OverdueReminderSentAt).HasColumnName("overdue_reminder_sent_at");
         builder.HasIndex(p => p.PlanId);
         builder.HasIndex(p => p.UserId);
         // Najvise jedna neplacena uplata za istu e-knjigu po korisniku (i kod istovremenih zahteva).

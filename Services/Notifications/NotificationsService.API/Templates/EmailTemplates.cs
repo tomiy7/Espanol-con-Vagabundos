@@ -5,7 +5,17 @@ using NotificationsService.API.Options;
 
 namespace NotificationsService.API.Templates;
 
-public sealed record EmailMessage(string Subject, string Html, string Text);
+public sealed record EmailAttachment(string FileName, string ContentType, byte[] Content);
+
+public sealed record EmailMessage(string Subject, string Html, string Text)
+{
+    public EmailAttachment? Attachment { get; init; }
+}
+
+// Podaci sa uplatnice koji se ispisuju i u tekstu mejla.
+public sealed record PaymentSlipInfo(
+    decimal Amount, string Currency, DateTime? DueAtUtc, string ReceiverName, string ReceiverAccount,
+    string Model, string ReferenceNumber, string Purpose);
 
 public sealed record WeeklySlot(DayOfWeek Day, TimeOnly Time);
 
@@ -25,6 +35,9 @@ public interface IEmailTemplates
     EmailMessage GroupDissolved(string? name, string? course, string groupType);
     EmailMessage FirstLessonRescheduled(string? name, string? course, DateTime oldAtUtc, DateTime newAtUtc);
     EmailMessage MemberMoved(string? name, string? course, IReadOnlyList<WeeklySlot> schedule, DateTime? firstLessonAtUtc);
+    // replaces: uplatnica zamenjuje ranije poslatu, koju vise ne treba koristiti.
+    EmailMessage PaymentSlip(string? name, string? course, PaymentSlipInfo slip, bool replaces, string link);
+    EmailMessage PaymentReminder(string? name, string? course, PaymentSlipInfo slip, string link);
     EmailMessage EnrollmentFrozen(string? name, string? course);
     EmailMessage EnrollmentUnfrozen(string? name, string? course);
     EmailMessage EnrollmentCancelled(string? name, string? course);

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using PaymentsService.Application.Interfaces;
+using PaymentsService.Domain.Enums;
 using PaymentsService.Domain.Plans;
 using PaymentsService.Infrastructure.Data;
 
@@ -38,6 +39,9 @@ public class PaymentPlanRepository : RepositoryBase<PaymentPlan>, IPaymentPlanRe
         if (filter.GroupId is { } groupId) query = query.Where(p => p.GroupId == groupId);
         if (filter.NeedsReview is { } needsReview) query = query.Where(p => p.NeedsReview == needsReview);
         if (filter.UserId is { } userId) query = query.Where(p => p.UserId == userId);
+        if (filter.OverdueAt is { } now)
+            query = query.Where(p => _db.Payments.Any(x =>
+                x.PlanId == p.Id && x.Status == PaymentStatus.Pending && x.DueAt < now));
         return query.OrderByDescending(p => p.CreatedAt).Take(Math.Clamp(filter.Take, 1, 500)).ToListAsync(cancellationToken);
     }
 }

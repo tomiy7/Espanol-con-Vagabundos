@@ -189,6 +189,8 @@ services:
       - AuthService__BaseUrl=http://auth.api:8080
       - AuthService__ServiceAdminToken=${AUTH_SERVICE_ADMIN_TOKEN:-}
       - CoursesService__BaseUrl=http://courses.api:8080
+      - PaymentsService__BaseUrl=http://payments.api:8080
+      - PaymentsService__ServiceKey=${PAYMENTS_SERVICE_TOKEN:-}
       - Notifications__FrontendBaseUrl=${FRONTEND_BASE_URL:-http://localhost:3000}
       - Smtp__Host=${SMTP_HOST:-mailpit}
       - Smtp__Port=${SMTP_PORT:-1025}
@@ -241,6 +243,10 @@ services:
       - ConnectionStrings__Default=Host=paymentsdb;Port=5432;Database=paymentsdb;Username=postgres;Password=${DB_PASSWORD}
       - Jwt__Secret=${JWT_SECRET}
       - CoursesService__BaseUrl=http://courses.api:8080
+      - AuthService__BaseUrl=http://auth.api:8080
+      - AuthService__ServiceAdminToken=${AUTH_SERVICE_ADMIN_TOKEN:-}
+      # Kljuc kojim Notifications preuzima uplatnice (najmanje 32 znaka). Prazan = mejlovi o uplatama cekaju.
+      - ServiceAuth__ApiKey=${PAYMENTS_SERVICE_TOKEN:-}
       - Payments__Receiver__Account=${PAYMENT_RECEIVER_ACCOUNT:-}
       - Payments__Receiver__Address=${PAYMENT_RECEIVER_ADDRESS:-}
       - Payments__Receiver__Pib=${PAYMENT_RECEIVER_PIB:-}

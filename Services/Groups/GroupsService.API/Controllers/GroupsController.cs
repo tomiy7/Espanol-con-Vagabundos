@@ -6,6 +6,7 @@ using GroupsService.API.Errors;
 using GroupsService.Application.Commands.AssignProfessorToSlot;
 using GroupsService.Application.Commands.CompleteGroup;
 using GroupsService.Application.Commands.CreateGroup;
+using GroupsService.Application.Commands.DissolveGroup;
 using GroupsService.Application.Commands.JoinGroup;
 using GroupsService.Application.Commands.MoveMember;
 using GroupsService.Application.Commands.SchedulePlannedStart;
@@ -29,6 +30,7 @@ public class GroupsController : ApiControllerBase
     private readonly CreateGroupHandler _createGroup;
     private readonly JoinGroupHandler _joinGroup;
     private readonly MoveMemberHandler _moveMember;
+    private readonly DissolveGroupHandler _dissolveGroup;
     private readonly AssignProfessorToSlotHandler _assignProfessor;
     private readonly StartGroupHandler _startGroup;
     private readonly CompleteGroupHandler _completeGroup;
@@ -42,6 +44,7 @@ public class GroupsController : ApiControllerBase
         CreateGroupHandler createGroup,
         JoinGroupHandler joinGroup,
         MoveMemberHandler moveMember,
+        DissolveGroupHandler dissolveGroup,
         AssignProfessorToSlotHandler assignProfessor,
         StartGroupHandler startGroup,
         CompleteGroupHandler completeGroup,
@@ -54,6 +57,7 @@ public class GroupsController : ApiControllerBase
         _createGroup = createGroup;
         _joinGroup = joinGroup;
         _moveMember = moveMember;
+        _dissolveGroup = dissolveGroup;
         _assignProfessor = assignProfessor;
         _startGroup = startGroup;
         _completeGroup = completeGroup;
@@ -203,6 +207,21 @@ public class GroupsController : ApiControllerBase
 
         await _audit.RecordAsync(CurrentUserId, "StartGroup", "Group", groupId,
             $"force={force}, unlockStartsAt={request?.UnlockStartsAt:O}");
+        return NoContent();
+    }
+
+    // Zatvaranje prazne grupe koja nije pocela: oslobadja termine profesora.
+    [HttpPost("{groupId:guid}/dissolve")]
+    [Authorize(Roles = Roles.Staff)]
+    [ErrorCode(ErrorCodes.CannotDissolve)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Dissolve(Guid groupId, CancellationToken cancellationToken)
+    {
+        await _dissolveGroup.Handle(new DissolveGroupCommand(groupId), cancellationToken);
+        await _audit.RecordAsync(CurrentUserId, "DissolveGroup", "Group", groupId);
         return NoContent();
     }
 
