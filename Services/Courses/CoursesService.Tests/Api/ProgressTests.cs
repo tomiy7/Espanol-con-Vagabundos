@@ -197,7 +197,7 @@ public class ProgressTests(CoursesFactory factory) : IAsyncLifetime
     [InlineData(null)] // starija verzija Groups-a
     public async Task Only_an_active_enrollment_is_completed(string? status)
     {
-        factory.Groups.Grant(_course.Id, 36, status!, Weeks);
+        factory.Groups.Grant(_course.Id, 36, status!, Weeks + 1);
         await MarkAll();
 
         Assert.Empty(factory.Outbox());
