@@ -121,7 +121,7 @@ public class Group : AggregateRoot
     public bool FormationWindowExpired =>
         FormationWindowEndsAt.HasValue && DateTime.UtcNow > FormationWindowEndsAt.Value;
 
-    // enrolledAt: samo kad upis nije nastao sada (par se racuna od upisa onoga ko je poslao poziv).
+    // enrolledAt: samo kad upis nije nastao sada (par se racuna od slanja prihvacenog poziva).
     public void AddMember(
         Guid enrollmentId, Guid userId, PaymentPlan paymentPlan = PaymentPlan.Full, DateTime? enrolledAt = null)
     {

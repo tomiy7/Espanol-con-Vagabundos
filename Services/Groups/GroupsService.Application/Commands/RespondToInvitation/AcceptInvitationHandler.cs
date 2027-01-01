@@ -52,8 +52,8 @@ public class AcceptInvitationHandler
 
         var group = Group.CreatePair(inviterEnrollment.CourseId);
 
-        // Oba partnera dobijaju akciju koja je vazila kad se upisao onaj ko je poslao poziv.
-        var enrolledAt = inviterEnrollment.CreatedAt;
+        // Oba partnera dobijaju akciju koja je vazila kad je poslat ovaj poziv.
+        var enrolledAt = invitation.CreatedAt;
         group.AddMember(inviterEnrollment.Id, inviterEnrollment.UserId, inviterEnrollment.PaymentPlan, enrolledAt);
         group.AddMember(inviteeEnrollment.Id, inviteeEnrollment.UserId, inviteeEnrollment.PaymentPlan, enrolledAt);
 

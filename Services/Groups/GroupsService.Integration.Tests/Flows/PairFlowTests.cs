@@ -46,13 +46,16 @@ public class PairFlowTests : ApiTestBase
             json.GetProperty("enrollmentId").GetGuid());
     }
 
-    // Oba partnera dobijaju akciju koju je video onaj ko je poslao poziv.
+    // Oba partnera dobijaju akciju koja je vazila kad je poslat prihvaceni poziv: ni dan kad je prihvacen,
+    // ni raniji upis (posle propalog poziva isti upis ostaje) se ne racunaju.
     [IntegrationFact]
-    public async Task Both_partners_count_from_the_day_the_inviter_enrolled()
+    public async Task Both_partners_count_from_the_day_the_accepted_invitation_was_sent()
     {
         var (inviter, invitee) = (TestUser.Student(), TestUser.Student());
         var (enrollmentId, _, token) = await Invite(inviter, invitee);
-        await Factory.ExecuteSqlAsync($"UPDATE enrollments SET created_at = now() - interval '5 days' WHERE id = '{enrollmentId}'");
+        await Factory.ExecuteSqlAsync($"UPDATE enrollments SET created_at = now() - interval '40 days' WHERE id = '{enrollmentId}'");
+        await Factory.ExecuteSqlAsync(
+            $"UPDATE partner_invitations SET created_at = now() - interval '5 days' WHERE inviter_enrollment_id = '{enrollmentId}'");
 
         await AssertStatus(HttpStatusCode.OK, await AcceptInvitation(invitee, token));
 
