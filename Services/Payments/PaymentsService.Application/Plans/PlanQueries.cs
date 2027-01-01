@@ -68,6 +68,10 @@ public sealed class PlanQueries
         _planPayments = planPayments;
     }
 
+    // Pravo na e-knjigu ne istice sa pristupom lekcijama: vredi dok je uplata vazeca.
+    public Task<bool> HasEbookAccess(Guid userId, Guid courseId, CancellationToken cancellationToken) =>
+        _plans.UserPaidForEbookAsync(userId, courseId, cancellationToken);
+
     public async Task<List<PaymentDto>> MyPayments(Guid userId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

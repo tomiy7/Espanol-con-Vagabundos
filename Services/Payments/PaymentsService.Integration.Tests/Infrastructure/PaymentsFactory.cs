@@ -111,7 +111,7 @@ public class PaymentsFactory : WebApplicationFactory<Program>, IAsyncLifetime
         Users.Clear();
         MailsPaused = true;
         if (!IsConfigured) return;
-        await ExecuteSqlAsync("TRUNCATE TABLE payments, payment_plans, group_schedules, outbox_messages, audit_entries CASCADE");
+        await ExecuteSqlAsync("TRUNCATE TABLE payments, payment_plans, group_schedules, promotions, outbox_messages, audit_entries CASCADE");
     }
 
     public async Task<string> CreateDatabaseAsync(string name)

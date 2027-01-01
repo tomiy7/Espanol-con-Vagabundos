@@ -1,6 +1,5 @@
 using System.Threading.RateLimiting;
 using AuthService.API.DTOs;
-using Microsoft.AspNetCore.RateLimiting;
 
 namespace AuthService.API.Services;
 

@@ -140,6 +140,12 @@ public class PaymentsController : ControllerBase
     public async Task<IActionResult> GetMyPayments(CancellationToken cancellationToken) =>
         Ok(await _queries.MyPayments(CurrentUserId, cancellationToken));
 
+    // Da li korisnik sme da preuzme e-knjigu kursa. Pita Courses, sa korisnikovim tokenom.
+    [HttpGet("ebook-access")]
+    [ProducesResponseType<EbookAccessResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetEbookAccess([FromQuery] Guid courseId, CancellationToken cancellationToken) =>
+        Ok(new EbookAccessResponse(await _queries.HasEbookAccess(CurrentUserId, courseId, cancellationToken)));
+
     // Planovi placanja kursa (i oni koji jos cekaju cenu).
     [HttpGet("plans/mine")]
     [ProducesResponseType<List<PlanDto>>(StatusCodes.Status200OK)]

@@ -23,7 +23,7 @@ public class PaymentPlan : AggregateRoot
     public PlanKind Kind { get; private set; }
     public PlanStatus Status { get; private set; }
 
-    // Iznos se zakljucava pri izdavanju: redovna cena, popust (akcije stizu kasnije) i ukupno.
+    // Iznos se zakljucava pri izdavanju: redovna cena, popust (akcija) i ukupno.
     public string? Currency { get; private set; }
     public decimal? ListPrice { get; private set; }
     public decimal Discount { get; private set; }
@@ -37,13 +37,21 @@ public class PaymentPlan : AggregateRoot
     public string? ReviewResolution { get; private set; }
 
     public DateTime CreatedAt { get; private set; }
+
+    // Kad se ucenik upisao na kurs; nepoznato za planove nastale pre ovog polja.
+    public DateTime? EnrolledAt { get; private set; }
+
+    // Trenutak po kom se bira akcija.
+    public DateTime PromotionAt => EnrolledAt ?? CreatedAt;
+
     public DateTime? IssuedAt { get; private set; }
     public DateTime? CancelledAt { get; private set; }
 
     private PaymentPlan() { }
 
     public static PaymentPlan Create(
-        Guid enrollmentId, Guid groupId, Guid userId, Guid courseId, string enrollmentType, PlanKind kind, DateTime now)
+        Guid enrollmentId, Guid groupId, Guid userId, Guid courseId, string enrollmentType, PlanKind kind, DateTime now,
+        DateTime? enrolledAt = null)
     {
         if (enrollmentId == Guid.Empty || groupId == Guid.Empty || userId == Guid.Empty || courseId == Guid.Empty)
             throw new PaymentsDomainException("Enrollment, group, user and course are required.");
@@ -64,13 +72,14 @@ public class PaymentPlan : AggregateRoot
             EnrollmentType = enrollmentType,
             Kind = kind,
             Status = PlanStatus.AwaitingPrice,
-            CreatedAt = now
+            CreatedAt = now,
+            EnrolledAt = enrolledAt
         };
     }
 
     // Izdaje uplate kad je cena poznata. Vraca nove uplate (handler ih upisuje).
     public IReadOnlyList<Payment> Issue(
-        decimal listPrice, string currency, DateTime firstLessonAt, ScheduleRules rules, DateTime now)
+        decimal listPrice, string currency, DateTime firstLessonAt, ScheduleRules rules, DateTime now, decimal discount = 0)
     {
         if (Status != PlanStatus.AwaitingPrice)
             throw new PaymentsDomainException($"Plan cannot be issued in status {Status}.");
@@ -83,12 +92,16 @@ public class PaymentPlan : AggregateRoot
 
         // Uplatnice su u celim dinarima, pa se i cena zaokruzuje jednom, ovde.
         var price = decimal.Round(listPrice, 0, MidpointRounding.AwayFromZero);
-        var installments = PaymentSchedule.Calculate(price, Kind, firstLessonAt, now, rules);
+        if (discount < 0 || (discount > 0 && discount >= price))
+            throw new PaymentsDomainException("Discount must be lower than the course price.");
+
+        var total = price - discount;
+        var installments = PaymentSchedule.Calculate(total, Kind, firstLessonAt, now, rules);
 
         // Stanje se menja tek kad je raspored izracunat - greska ne ostavlja poluizdat plan.
         ListPrice = price;
-        Discount = 0;
-        Total = price;
+        Discount = discount;
+        Total = total;
         Currency = currency;
         IssuedAt = now;
         Status = PlanStatus.Issued;

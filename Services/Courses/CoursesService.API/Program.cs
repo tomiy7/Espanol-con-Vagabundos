@@ -58,12 +58,17 @@ builder.Services.AddCors(options =>
 
 builder.Services.Configure<PricingOptions>(builder.Configuration.GetSection(PricingOptions.Section));
 builder.Services.Configure<GroupsServiceOptions>(builder.Configuration.GetSection(GroupsServiceOptions.Section));
+builder.Services.Configure<PaymentsServiceOptions>(builder.Configuration.GetSection(PaymentsServiceOptions.Section));
+builder.Services.Configure<DirectusOptions>(builder.Configuration.GetSection(DirectusOptions.Section));
 
 builder.Services.AddScoped<ICourseRepository, CourseRepository>();
 builder.Services.AddScoped<CourseProgress>();
 
 // Pristup lekcijama odlucuje Groups (upis + broj otkljucanih lekcija).
 builder.Services.AddHttpClient<IGroupsAccessClient, GroupsAccessClient>(c => c.Timeout = TimeSpan.FromSeconds(5));
+
+// E-knjiga: Payments kaze da li je placena, Directus daje fajl.
+builder.Services.AddHttpClient<EbookFiles>(c => c.Timeout = TimeSpan.FromSeconds(10));
 
 // Greske: ProblemDetails sa stabilnim "code" poljem, i za odgovore koje pravi sam ASP.NET (401/403/404).
 builder.Services.AddProblemDetails(options =>

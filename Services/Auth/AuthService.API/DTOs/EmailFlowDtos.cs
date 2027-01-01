@@ -34,6 +34,7 @@ public class ResetPasswordRequestDto
 
     [Required]
     [MinLength(8, ErrorMessage = "Password must have at least 8 characters")]
+    [MaxUtf8Bytes(72, ErrorMessage = "Password must have at most 72 bytes")]
     [RegularExpression(
         @"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,}$",
         ErrorMessage = "Password must contain an uppercase letter, a lowercase letter, a number and a special character"

@@ -31,6 +31,11 @@ public class PaymentPlanRepository : RepositoryBase<PaymentPlan>, IPaymentPlanRe
         _db.PaymentPlans.AnyAsync(p => p.UserId == userId && p.CourseId == courseId && p.Status != PlanStatus.Cancelled,
             cancellationToken);
 
+    public Task<bool> UserPaidForEbookAsync(Guid userId, Guid courseId, CancellationToken cancellationToken) =>
+        _db.Payments.AnyAsync(p => p.UserId == userId && p.CourseId == courseId && p.Status == PaymentStatus.Completed
+            && (p.ProductType == ProductType.Ebook
+                || _db.PaymentPlans.Any(plan => plan.Id == p.PlanId && plan.Status != PlanStatus.Cancelled)), cancellationToken);
+
     public Task<List<PaymentPlan>> SearchAsync(PlanFilter filter, CancellationToken cancellationToken)
     {
         var query = _db.PaymentPlans.AsNoTracking().AsQueryable();

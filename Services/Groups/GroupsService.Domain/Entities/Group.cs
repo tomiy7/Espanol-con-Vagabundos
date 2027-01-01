@@ -121,10 +121,12 @@ public class Group : AggregateRoot
     public bool FormationWindowExpired =>
         FormationWindowEndsAt.HasValue && DateTime.UtcNow > FormationWindowEndsAt.Value;
 
-    public void AddMember(Guid enrollmentId, Guid userId, PaymentPlan paymentPlan = PaymentPlan.Full)
+    // enrolledAt: samo kad upis nije nastao sada (par se racuna od slanja prihvacenog poziva).
+    public void AddMember(
+        Guid enrollmentId, Guid userId, PaymentPlan paymentPlan = PaymentPlan.Full, DateTime? enrolledAt = null)
     {
         var alreadyConfirmed = ConfirmedAt.HasValue;
-        Enter(enrollmentId, userId, paymentPlan);
+        Enter(enrollmentId, userId, paymentPlan, enrolledAt ?? DateTime.UtcNow);
 
         if (alreadyConfirmed)
             AddDomainEvent(new MemberJoinedConfirmedGroup(Id, enrollmentId, userId));
@@ -153,14 +155,14 @@ public class Group : AggregateRoot
         var member = _members.FirstOrDefault(m => m.EnrollmentId == enrollmentId)
             ?? throw new GroupsDomainException("Enrollment is not a member of this group.");
 
-        target.Enter(member.EnrollmentId, member.UserId, member.PaymentPlan);
+        target.Enter(member.EnrollmentId, member.UserId, member.PaymentPlan, member.JoinedAt);
         RemoveMember(enrollmentId);
 
         // Posle GroupConfirmed ciljne grupe (ako je bas ovo potvrdjuje), sa njenim stanjem.
         target.AddDomainEvent(new MemberMoved(target.Id, enrollmentId, member.UserId, Id));
     }
 
-    private void Enter(Guid enrollmentId, Guid userId, PaymentPlan paymentPlan)
+    private void Enter(Guid enrollmentId, Guid userId, PaymentPlan paymentPlan, DateTime joinedAt)
     {
         if (Status is not (GroupStatus.Forming or GroupStatus.Ready))
             throw new GroupsDomainException($"Cannot join group in status {Status}.");
@@ -173,7 +175,7 @@ public class Group : AggregateRoot
 
         // Race condition (dva paralelna Join-a) resava Version concurrency token.
 
-        _members.Add(new GroupMember(enrollmentId, userId, DateTime.UtcNow, paymentPlan));
+        _members.Add(new GroupMember(enrollmentId, userId, joinedAt, paymentPlan));
         Version++;
         AddDomainEvent(new GroupMemberJoined(Id, enrollmentId));
 

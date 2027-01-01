@@ -31,14 +31,17 @@ public sealed class ReissuePaymentHandler
 
     public async Task<PaymentDto> Handle(ReissuePaymentCommand command, CancellationToken cancellationToken)
     {
+        // Plan se cita PRE uplate: njegov xmin tada pokriva i stanje uplate. Obrnutim redom bi
+        // potvrda izmedju dva citanja prosla neprimeceno i ista rata bi bila izdata jos jednom.
+        var planId = await _planPayments.GetPlanIdAsync(command.PaymentId, cancellationToken);
+        var plan = planId is { } id ? await _plans.GetByIdAsync(id) ?? throw NotFoundException.Plan() : null;
         var payment = await _payments.GetByIdAsync(command.PaymentId) ?? throw NotFoundException.Payment();
-        if (payment.PlanId is not { } planId)
+        if (plan is null)
             throw new PaymentsDomainException("Only course payments can be reissued.");
 
-        var plan = await _plans.GetByIdAsync(planId) ?? throw NotFoundException.Plan();
         var now = DateTime.UtcNow;
         var fresh = plan.Reissue(
-            payment, await _planPayments.GetByPlanAsync(planId, cancellationToken), AsUtc(command.DueAt), _rules, now);
+            payment, await _planPayments.GetByPlanAsync(plan.Id, cancellationToken), UtcDates.AsUtc(command.DueAt), _rules, now);
         await _payments.AddAsync(fresh);
 
         // Red plana se uvek menja (xmin): od istovremenih zahteva prolazi samo jedan, i kad je
@@ -51,12 +54,4 @@ public sealed class ReissuePaymentHandler
         await _payments.SaveChangesAsync();
         return PaymentDto.From(fresh, now);
     }
-
-    // Datum bez vremenske zone (npr. "2027-01-10") se cita kao UTC.
-    private static DateTime? AsUtc(DateTime? value) => value switch
-    {
-        null => null,
-        { Kind: DateTimeKind.Unspecified } v => DateTime.SpecifyKind(v, DateTimeKind.Utc),
-        { } v => v.ToUniversalTime()
-    };
 }

@@ -3,7 +3,7 @@
 > Živi dokument: šta je urađeno i šta je ostalo. Kad se stavka završi ili se pojavi nova,
 > menjati ovde. Arhitekturalne odluke su u [ARCHITECTURE.md](ARCHITECTURE.md).
 
-Poslednja izmena: 2026-11-27
+Poslednja izmena: 2027-01-01
 
 ---
 
@@ -40,9 +40,10 @@ Poslednja izmena: 2026-11-27
    rokovi od datuma prvog časa (pomeraju se za neplaćene), blaga strogost (zakasnela = oznaka za osoblje),
    PDF na zahtev u izgledu Naloga za uplatu (Obrazac 1) + NBS IPS QR, testovi, CI, compose.
    Pravila su podešavanja, ne konstante u kodu.
-   Akcije/popusti (po datumima) i kasnije paketi u Payments-u; unose ih profesor i admin.
+   **3c ✅** akcije po datumima (unose ih profesor i admin), `GET /pricing/quote` i preuzimanje e-knjige. Odluke su potvrđene:
+   [specs/2026-12-30-promotions-and-ebook-design.md](superpowers/specs/2026-12-30-promotions-and-ebook-design.md). Paketi kasnije.
 4. ✅ **Profesori ≈ admin u Groups-u** — ručno zatvaranje grupe, izmena dodeljenog termina i audit log i za profesore.
-5. ✅ **Courses: progres** (`/progress/...`) i `CourseCompleted`. Odluke čekaju potvrdu:
+5. ✅ **Courses: progres** (`/progress/...`) i `CourseCompleted`. Odluke su potvrđene:
    [specs/2026-12-30-server-progress-design.md](superpowers/specs/2026-12-30-server-progress-design.md).
 6. ✅ **Pristup posle završetka kursa** (Groups) — završen upis i dalje vidi materijal određeni period
    (`Enrollment:CompletedAccessDays`, podrazumevano 30 dana od `CompletedAt`); `/enrollments/access` vraća i `accessUntil`, a front prikazuje
@@ -50,9 +51,7 @@ Poslednja izmena: 2026-11-27
 7. **Prikaz cena u drugim valutama** — srednji kurs NBS, samo informativno (plaća se u RSD).
 
 ### 2. Bezbednosna runda
-- **Service-to-service autentikacija.** Notifications i Groups sada čitaju korisnike iz Auth-a statičkim
-  admin tokenom (`AUTH_SERVICE_ADMIN_TOKEN`) koji ističe za 30 minuta. Posle toga mejlovi i imena prestaju
-  da rade. **Blokira produkciju.**
+- ✅ Service-to-service autentikacija: servisni ključ koji ne ističe (`AUTH_SERVICE_ADMIN_TOKEN`) i poseban za uplatnice (`PAYMENTS_SERVICE_TOKEN`).
 - ✅ Rate limit na prijavi, registraciji i mejlovima naloga; ograničenje veličine zahteva (Caddy, 1 MB).
 - Rate limit za pozivnice i upise.
 - JWT sa issuer/audience (TODO u Groups `Program.cs`), eventualno RS256.
@@ -74,9 +73,6 @@ Poslednja izmena: 2026-11-27
 
 ## Paralelno (druge grane)
 
-- **Courses objavljuje `CourseCompleted`** (ugovor u `BuildingBlocks/Messaging/Contracts/CoursesEvents.cs`).
-  Bez toga Groups ne zna da je učenik završio kurs. Courses takođe pita Groups `GET /enrollments/access`
-  za broj otključanih lekcija.
 - **Front i admin panel.** Endpoint-i za panel (grupe, uplate, poslati mejlovi, audit) po potrebi panela.
   Mejlovi profesorima ako zatrebaju.
 

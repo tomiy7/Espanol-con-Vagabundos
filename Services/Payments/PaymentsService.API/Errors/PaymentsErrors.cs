@@ -30,6 +30,8 @@ public static class ErrorCodes
     public const string AlreadyOwned = "ALREADY_OWNED";
     public const string CoursePaymentIsAutomatic = "COURSE_PAYMENT_IS_AUTOMATIC";
     public const string PricingUnavailable = "PRICING_UNAVAILABLE";
+    public const string InvalidPromotion = "INVALID_PROMOTION";
+    public const string CannotEndPromotion = "CANNOT_END_PROMOTION";
     public const string NoSlip = "NO_PAYMENT_SLIP";
     public const string ReceiverNotConfigured = "PAYMENT_SLIPS_UNAVAILABLE";
 

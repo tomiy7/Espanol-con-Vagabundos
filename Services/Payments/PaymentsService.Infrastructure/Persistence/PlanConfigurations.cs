@@ -40,6 +40,8 @@ public class PaymentPlanConfiguration : IEntityTypeConfiguration<PaymentPlan>
         builder.Property(p => p.ReviewResolvedByUserId).HasColumnName("review_resolved_by_user_id");
         builder.Property(p => p.ReviewResolution).HasColumnName("review_resolution").HasMaxLength(1000);
         builder.Property(p => p.CreatedAt).HasColumnName("created_at").IsRequired();
+        builder.Property(p => p.EnrolledAt).HasColumnName("enrolled_at");
+        builder.Ignore(p => p.PromotionAt);
         builder.Property(p => p.IssuedAt).HasColumnName("issued_at");
         builder.Property(p => p.CancelledAt).HasColumnName("cancelled_at");
 

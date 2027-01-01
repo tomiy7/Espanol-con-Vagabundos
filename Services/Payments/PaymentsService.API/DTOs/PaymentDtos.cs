@@ -46,3 +46,5 @@ public record InternalSlipResponse(
 public record EbookPaymentResponse(
     Guid PaymentId, string ReferenceNumber, decimal Amount, string Currency,
     string QrCodeImageBase64, string UplatnicaPdfBase64);
+
+public record EbookAccessResponse(bool HasAccess);

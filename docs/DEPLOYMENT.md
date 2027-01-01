@@ -33,6 +33,7 @@ Lozinke i ključeve praviti sa `openssl rand -hex 32`: samo slova i cifre, jer u
 | `DIRECTUS_SECRET`, `DIRECTUS_ADMIN_EMAIL`, `DIRECTUS_ADMIN_PASSWORD` | prvi administrator sadržaja |
 | `PAYMENT_RECEIVER_ACCOUNT` | račun škole; uz njega `PAYMENT_RECEIVER_ADDRESS`, `_PIB`, `_MB` |
 | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | od provajdera; `SMTP_PORT` je 587, `SMTP_USE_SSL` je `true` |
+| `COURSES_DIRECTUS_TOKEN` | token kojim Courses čita e-knjige iz Directus-a (korak 3 ispod). Bez njega preuzimanje vraća `503` |
 | `RESEND_API_KEY`, `CONTACT_TO_EMAIL`, `PREVIEW_SECRET`, `DIRECTUS_SERVER_TOKEN` | opciono, za sajt |
 
 ## Prvo puštanje
@@ -51,7 +52,10 @@ Profil `frontend` radi tek kad folder `frontend/` stigne u granu. Do tada izosta
    `dc exec authdb psql -U postgres authdb -c "UPDATE users SET role='admin' WHERE email='tvoja@adresa.rs'"`.
    Posle se prijaviti ponovo. Ostale uloge dodeljuje administrator sa sajta.
 2. **Sadržaj.** Tabele `courses`, `lessons`, `sections` i `tasks` pravi Directus. Lokalni sadržaj se prenosi kopijom baze `coursesdb` i fajlova.
-3. **Prava u Directus-u.** Uloga Public ne sme da čita `sections`, `tasks` ni `lessons.recording_url`: tako bi se sadržaj video bez upisa.
+3. **Prava u Directus-u.** Uloga Public ne sme da čita `sections`, `tasks`, `courses.ebook_pdf` ni `lessons.recording_url`: tako bi se sadržaj video bez upisa.
+   Public ne sme da čita ni **PDF e-knjiga**: e-knjige držati u posebnom folderu, a ulozi Public dozvoliti `directus_files` samo za
+   folder sa slikama. Provera: `https://cms.domen.rs/assets/{id PDF-a}` bez prijave mora da vrati `403`.
+   Za Courses napraviti posebnog korisnika koji sme samo da čita `directus_files` i njegov statički token upisati u `COURSES_DIRECTUS_TOKEN`.
 
 ## Nova verzija
 

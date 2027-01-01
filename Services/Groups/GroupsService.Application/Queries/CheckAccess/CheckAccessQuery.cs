@@ -10,7 +10,7 @@ public record CheckAccessQuery(Guid UserId, Guid CourseId);
 // moze da se upise ponovo - tada je to NOV upis sa napretkom od nule.
 // AccessUntil: samo za zavrsen kurs - do kada se jos vidi materijal.
 // Status i CourseWeek: Courses po njima odlucuje da li je kurs zavrsen (samo aktivan upis, tek
-// kad pocne poslednja nedelja).
+// kad prodje poslednja nedelja).
 public record CheckAccessResult(
     bool HasAccess, Guid? EnrollmentId = null, int UnlockedLessons = 0, DateTime? AccessUntil = null,
     EnrollmentStatus? Status = null, int CourseWeek = 0);
