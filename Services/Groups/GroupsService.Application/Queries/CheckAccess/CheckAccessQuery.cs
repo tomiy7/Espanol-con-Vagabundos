@@ -1,4 +1,6 @@
-﻿namespace GroupsService.Application.Queries.CheckAccess;
+﻿using GroupsService.Domain.Enums;
+
+namespace GroupsService.Application.Queries.CheckAccess;
 
 public record CheckAccessQuery(Guid UserId, Guid CourseId);
 
@@ -7,5 +9,8 @@ public record CheckAccessQuery(Guid UserId, Guid CourseId);
 // (korisnik, kurs). Zavrsen kurs se ne pohadja ponovo, ali posle otkazivanja korisnik
 // moze da se upise ponovo - tada je to NOV upis sa napretkom od nule.
 // AccessUntil: samo za zavrsen kurs - do kada se jos vidi materijal.
+// Status i CourseWeek: Courses po njima odlucuje da li je kurs zavrsen (samo aktivan upis, tek
+// kad pocne poslednja nedelja).
 public record CheckAccessResult(
-    bool HasAccess, Guid? EnrollmentId = null, int UnlockedLessons = 0, DateTime? AccessUntil = null);
+    bool HasAccess, Guid? EnrollmentId = null, int UnlockedLessons = 0, DateTime? AccessUntil = null,
+    EnrollmentStatus? Status = null, int CourseWeek = 0);

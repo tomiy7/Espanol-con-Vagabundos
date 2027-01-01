@@ -24,6 +24,7 @@ using GroupsService.Application.Options;
 using GroupsService.Application.Queries.CheckAccess;
 using GroupsService.Application.Queries.GetAvailableGroups;
 using GroupsService.Application.Queries.GetEnrollmentById;
+using GroupsService.Application.Queries.GetFrozenEnrollments;
 using GroupsService.Application.Queries.GetGroupById;
 using GroupsService.Application.Queries.GetGroups;
 using GroupsService.Application.Queries.GetInvitationByToken;
@@ -120,6 +121,7 @@ builder.Services.AddScoped<GetGroupByIdHandler>();
 builder.Services.AddScoped<GetEnrollmentByIdHandler>();
 builder.Services.AddScoped<GetMyEnrollmentsHandler>();
 builder.Services.AddScoped<CheckAccessHandler>();
+builder.Services.AddScoped<GetFrozenEnrollmentsHandler>();
 builder.Services.AddScoped<GetInvitationByTokenHandler>();
 builder.Services.AddScoped<GetMyInvitationsHandler>();
 

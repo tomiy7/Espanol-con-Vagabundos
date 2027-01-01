@@ -260,6 +260,12 @@ public class Enrollment : AggregateRoot
         if (lessonsPerWeek <= 0)
             throw new GroupsDomainException("Lessons per week must be positive.");
 
+        return lessonsPerWeek * CourseWeek(unlockStartsAt, now);
+    }
+
+    // Nedelja kursa za ovog ucenika: 1 = prva, 0 = jos nije pocelo. Zamrzavanje se ne racuna.
+    public int CourseWeek(DateTime unlockStartsAt, DateTime? now = null)
+    {
         var current = now ?? DateTime.UtcNow;
         var elapsed = current - unlockStartsAt - TotalFrozenTime;
         if (FrozenAt.HasValue)
@@ -268,16 +274,16 @@ public class Enrollment : AggregateRoot
         if (elapsed < TimeSpan.Zero)
             return 0;
 
-        var fullWeeks = (int)(elapsed.TotalDays / 7);
-        return lessonsPerWeek * (fullWeeks + 1);
+        return (int)(elapsed.TotalDays / 7) + 1;
     }
 
     // Pristup kursu: svi tipovi (uklj. Individual) tek kad njihova Group predje u
     // Active, tj. profesor potvrdi termin i grupa se pokrene (Enrollment.Status
     // postaje Active tad). Zavrsen upis ima pristup jos completedAccessDays dana posle
-    // zavrsetka. Zamrznut i otkazan upis nemaju pristup (za zamrznute: otvoreno pitanje).
+    // zavrsetka. Zamrznut upis vidi lekcije koje su mu vec otvorene (sat stoji, pa se nove ne
+    // otvaraju). Otkazan upis nema pristup.
     public bool GrantsAccess(DateTime now, int completedAccessDays) =>
-        Status == EnrollmentStatus.Active
+        Status is EnrollmentStatus.Active or EnrollmentStatus.Frozen
         || (AccessUntil(completedAccessDays) is { } until && now < until);
 
     // Do kada traje pristup posle zavrsetka (null dok kurs nije zavrsen).

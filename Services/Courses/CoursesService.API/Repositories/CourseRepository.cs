@@ -45,4 +45,20 @@ public class CourseRepository : ICourseRepository
             .ToListAsync(cancellationToken);
         return rows.Select(r => (r.Id, r.Order)).ToList();
     }
+
+    public Task<Lesson?> GetLessonOfSectionAsync(Guid sectionId, CancellationToken cancellationToken) =>
+        _context.Lessons.AsNoTracking()
+            .Include(l => l.Course)
+            .FirstOrDefaultAsync(l => l.Sections.Any(s => s.Id == sectionId) && l.IsPublished && l.IsVisible, cancellationToken);
+
+    public async Task<List<(Guid LessonId, List<Guid> SectionIds)>> GetLessonSectionsAsync(
+        Guid courseId, CancellationToken cancellationToken)
+    {
+        var rows = await _context.Lessons.AsNoTracking()
+            .Where(l => l.CourseId == courseId && l.IsPublished && l.IsVisible)
+            .OrderBy(l => l.Order).ThenBy(l => l.Id)
+            .Select(l => new { l.Id, Sections = l.Sections.OrderBy(s => s.Order).ThenBy(s => s.Id).Select(s => s.Id).ToList() })
+            .ToListAsync(cancellationToken);
+        return rows.Select(r => (r.Id, r.Sections)).ToList();
+    }
 }

@@ -8,6 +8,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 COPY ["Services/Courses/CoursesService.API/CoursesService.API.csproj", "Services/Courses/CoursesService.API/"]
+COPY ["BuildingBlocks/Messaging/Messaging.csproj", "BuildingBlocks/Messaging/"]
 RUN dotnet restore "Services/Courses/CoursesService.API/CoursesService.API.csproj"
 COPY . .
 WORKDIR "/src/Services/Courses/CoursesService.API"
