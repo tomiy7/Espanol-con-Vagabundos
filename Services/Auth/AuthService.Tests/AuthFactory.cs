@@ -45,6 +45,8 @@ public sealed class AuthFactory : WebApplicationFactory<Program>, IAsyncLifetime
         Environment.SetEnvironmentVariable("Jwt__Secret", "auth-tests-secret-auth-tests-secret-1234567890");
         Environment.SetEnvironmentVariable("ServiceAuth__ApiKey", ServiceKey);
         Environment.SetEnvironmentVariable("RabbitMq__Enabled", "false");
+        // Svi testovi dolaze sa iste adrese; ogranicenje ima svoje testove (RateLimitTests).
+        Environment.SetEnvironmentVariable("RateLimit__AttemptsPerMinute", "100000");
 
         using var scope = Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
@@ -115,6 +117,14 @@ public class AuthCollection : ICollectionFixture<AuthFactory>
 public sealed class IntegrationFactAttribute : FactAttribute
 {
     public IntegrationFactAttribute()
+    {
+        if (AuthFactory.ConnectionString is null) Skip = "Set AUTH_TEST_CONNECTION to run integration tests.";
+    }
+}
+
+public sealed class IntegrationTheoryAttribute : TheoryAttribute
+{
+    public IntegrationTheoryAttribute()
     {
         if (AuthFactory.ConnectionString is null) Skip = "Set AUTH_TEST_CONNECTION to run integration tests.";
     }

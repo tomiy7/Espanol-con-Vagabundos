@@ -65,6 +65,14 @@ if (rabbitMq.GetValue(nameof(RabbitMqOptions.Enabled), true))
 
 var app = builder.Build();
 
+// Produkcija: migracije su poseban korak pre pokretanja servisa (docker-compose.prod.yml).
+if (args is ["migrate"])
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<NotificationsDbContext>().Database.MigrateAsync();
+    return;
+}
+
 // Provera SMTP podesavanja bez ostatka sistema: salje primer mejla (pozivnicu) i izlazi.
 //   docker compose run --rm notifications.api send-test-email adresa@primer.com
 if (args is ["send-test-email", var testRecipient])

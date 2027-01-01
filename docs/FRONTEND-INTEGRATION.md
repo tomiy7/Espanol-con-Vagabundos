@@ -395,6 +395,9 @@ Kurs uključuje e-knjigu. 🔜 Preuzimanje fajla još ne postoji.
 
 ## 6. Greške
 
+**`429 TOO_MANY_REQUESTS`** ✅ (Auth, oblik `{ error, message }`): više od 20 pokušaja u minuti sa iste adrese na prijavi, registraciji,
+potvrdi mejla, ponovnom slanju i zaboravljenoj ili novoj lozinki. Zaglavlje `Retry-After` kaže koliko sekundi treba sačekati. Ne ponavljati automatski.
+
 Dva oblika. `getErrorCode` u `http.ts` već čita oba:
 
 ```jsonc
@@ -479,6 +482,14 @@ Za demo postoji i `docs/DEMO-CHECKLIST.md` na grani fronta.
 
 ## 8. Šta se sprema na backendu
 
+### Produkcija: jedan domen ✅
+
+- API je na `https://domen/api/...`, pa su sve četiri `NEXT_PUBLIC_*_URL` adrese servisa `https://domen/api`. Nema CORS-a.
+- Directus je na `https://cms.domen` (`NEXT_PUBLIC_DIRECTUS_URL`).
+- Rute fronta pod `/api` (npr. `/api/contact`) rade i dalje. Ne praviti ih pod `/api/auth`, `/api/courses`, `/api/groups`,
+  `/api/enrollments`, `/api/invitations`, `/api/audit` i `/api/payments`: te idu servisima.
+- Ne koristiti `/internal`, `/swagger` ni `/health`: spolja ne postoje. Više u [DEPLOYMENT.md](DEPLOYMENT.md).
+
 Ništa odavde još ne postoji i **nema rokova**. Oblik ruta može da se promeni, pa ne graditi na njima bez dogovora.
 
 ### Planirano 🔜
@@ -488,10 +499,8 @@ Ništa odavde još ne postoji i **nema rokova**. Oblik ruta može da se promeni,
 | Akcije i popusti (3c), `GET /pricing/quote` | Stara i nova cena; ekran za unos akcija | Prikaz `listPrice`, `discount`, `total` |
 | Cene u drugim valutama (3d) | Samo informativno, plaća se u RSD | Cene formatirati na jednom mestu |
 | Progres na serveru (`/progress/...`) i završetak kursa | Zamenjuje progres iz pregledača | Držati ga iza `useLessonProgress` |
-| Ograničenje broja zahteva | Novi status `429` na prijavi, registraciji, mejlovima i pozivima | Poruka „Sačekaj malo pa pokušaj ponovo“ |
 | Paginacija lista za osoblje | Promeniće se oblik odgovora (grupe, uplate, korisnici) | Pozive držati samo u `src/lib/api` |
 | Preuzimanje e-knjige | Dugme posle potvrđene uplate | |
-| Jedan domen za sve (bez CORS-a) | Menjaju se samo `NEXT_PUBLIC_*` adrese | Nigde ne upisivati adrese u kod |
 | Zatvaranje Directus-a za javnost | Sekcije, zadaci i snimci samo kroz Courses | Iz Directus-a čitati samo slike i početnu |
 
 ### Čeka odluku ❓

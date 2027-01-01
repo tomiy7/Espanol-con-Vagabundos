@@ -1,0 +1,33 @@
+name: deploy-config
+
+on:
+  push:
+    paths:
+      - "deploy/**"
+      - "docker-compose*.yml"
+      - ".github/workflows/deploy.yml"
+  pull_request:
+    paths:
+      - "deploy/**"
+      - "docker-compose*.yml"
+      - ".github/workflows/deploy.yml"
+
+jobs:
+  # Produkcijski sastav i Caddyfile su ispravni; nista se ne pusta na server.
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compose file
+        run: |
+          for name in SITE_ADDRESS SITE_URL CMS_ADDRESS CMS_URL ACME_EMAIL DB_PASSWORD RABBITMQ_PASSWORD JWT_SECRET \
+            AUTH_SERVICE_ADMIN_TOKEN PAYMENTS_SERVICE_TOKEN DIRECTUS_SECRET DIRECTUS_ADMIN_EMAIL DIRECTUS_ADMIN_PASSWORD \
+            PAYMENT_RECEIVER_ACCOUNT SMTP_HOST SMTP_USER SMTP_PASSWORD SMTP_FROM; do echo "$name=ci-only"; done > ci.env
+          docker compose --env-file ci.env -f docker-compose.yml -f docker-compose.prod.yml config -q
+      - name: Caddyfile
+        run: |
+          docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            -e SITE_ADDRESS=example.com -e CMS_ADDRESS=cms.example.com -e ACME_EMAIL=ci@example.com -e FRONTEND_UPSTREAM=frontend:3000 \
+            caddy:2.10-alpine caddy validate --config /etc/caddy/Caddyfile
+      - name: Backup script
+        run: bash -n deploy/backup.sh
