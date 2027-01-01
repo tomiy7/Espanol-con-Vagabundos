@@ -12,7 +12,7 @@ export type CourseAccessState =
     | { kind: "loading" }
     | { kind: "guest" }
     | { kind: "staff" }
-    | { kind: "active"; unlockedLessons: number }
+    | { kind: "active"; unlockedLessons: number; accessUntil: string | null }
     /** Prijavljen, bez pristupa; enrollment je njegova prijava na ovaj kurs ako postoji. */
     | { kind: "none"; enrollment: MyEnrollment | null }
     | { kind: "error" };
@@ -42,7 +42,10 @@ export function useCourseAccess(courseId: string) {
     else if (isStaff) state = { kind: "staff" };
     else if (result.loading) state = { kind: "loading" };
     else if (result.error !== undefined || !result.data) state = { kind: "error" };
-    else if (result.data.access.hasAccess) state = { kind: "active", unlockedLessons: result.data.access.unlockedLessons };
+    else if (result.data.access.hasAccess) {
+        const { unlockedLessons, accessUntil } = result.data.access;
+        state = { kind: "active", unlockedLessons, accessUntil: accessUntil ?? null };
+    }
     else state = { kind: "none", enrollment: result.data.enrollment };
 
     /** index: 0 za prvu lekciju po redu. */

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { authErrorText, EMAIL_NOT_CONFIRMED, login } from "../../src/lib/api/auth";
 import { ApiError } from "../../src/lib/api/http";
+import { readNextPath } from "../../src/lib/nextPath";
 import { setTokens } from "../../src/lib/auth/tokens";
 import { ResendConfirmationButton } from "../../src/components/ResendConfirmationButton";
 import { AuthAlert, AuthCard, authButtonClass, authInputClass, authLinkClass } from "../../src/components/AuthCard";
@@ -33,7 +34,7 @@ export default function LoginPage() {
             const tokens = await login(enteredIdentifier, String(data.get("password") ?? ""));
 
             setTokens(tokens.accessToken, tokens.refreshToken);
-            router.push("/");
+            router.push(readNextPath());
         } catch (err) {
             if (err instanceof ApiError && err.code === EMAIL_NOT_CONFIRMED) {
                 setNotConfirmed(true);

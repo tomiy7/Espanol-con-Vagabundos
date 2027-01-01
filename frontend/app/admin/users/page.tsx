@@ -35,12 +35,6 @@ const FILTERS: { value: RoleFilter; label: string }[] = [
     { value: "admin", label: "Admini" },
 ];
 
-const AUTH_ERROR_MESSAGES: Record<string, string> = {
-    INVALID_ROLE: "Nepoznata uloga.",
-    CANNOT_CHANGE_OWN_ROLE: "Ne možeš da promeniš sopstvenu ulogu.",
-    USER_NOT_FOUND: "Korisnik nije pronađen.",
-};
-
 function roleLabel(role: string) {
     return ROLE_LABELS[role as Role] ?? "Nepoznato";
 }
@@ -95,7 +89,7 @@ export default function AdminUsersPage() {
             });
             users.reload();
         } catch (error) {
-            setNotice({ type: "error", text: errorText(error, "Servis za naloge", AUTH_ERROR_MESSAGES) });
+            setNotice({ type: "error", text: errorText(error, "Servis za naloge") });
         } finally {
             setBusyId(null);
         }

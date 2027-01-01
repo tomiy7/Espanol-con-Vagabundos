@@ -9,7 +9,8 @@ import { useAuth } from "../../hooks/useAuth";
 import { useAsync } from "../../hooks/useAsync";
 import { ApiError } from "../../lib/api/http";
 import { getAvailableGroups, getMyEnrollments, joinGroup, type GroupSummary, type PaymentPlan } from "../../lib/api/groups";
-import { dayLabel, formatDate, groupsErrorText, PAYMENT_PLANS, paymentPlanLabel, timeLabel } from "./labels";
+import { dayLabel, formatDate, groupsErrorText, paymentPlanLabel, timeLabel } from "./labels";
+import PaymentPlanPicker from "./PaymentPlanPicker";
 
 async function loadGroups(courseId: string) {
     const [groups, mine] = await Promise.all([getAvailableGroups(courseId), getMyEnrollments()]);
@@ -105,7 +106,7 @@ export default function GroupPicker({ courseId, courseName }: { courseId: string
     if (!isAuthenticated) {
         return (
             <div className="mt-4 rounded-xl border border-dashed border-purple-200 bg-white px-4 py-4 text-sm text-zinc-600">
-                <Link href="/login" className="font-semibold text-purple-700 hover:underline">Prijavi se</Link> da vidiš otvorene grupe i termine.
+                <Link href={`/login?next=${encodeURIComponent(`/enrollment?courseId=${courseId}`)}`} className="font-semibold text-purple-700 hover:underline">Prijavi se</Link> da vidiš otvorene grupe i termine.
             </div>
         );
     }
@@ -115,7 +116,7 @@ export default function GroupPicker({ courseId, courseName }: { courseId: string
             <div role="status" className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm leading-6 text-emerald-800">
                 <p className="font-semibold">Uspešno si se prijavio/la u grupu! 🎉</p>
                 <p className="mt-1">
-                    Kad se grupa popuni, javićemo ti se mejlom sa detaljima o uplati i prvom času. Status prijave pratiš u „Moji kursevi”.
+                    Kad grupa dobije datum prvog časa, uplatnica te čeka u delu „Moje uplate”. Status prijave pratiš u „Moji kursevi”.
                 </p>
                 <Link href="/my-account" className="mt-3 inline-block font-semibold text-emerald-900 underline">
                     Moji kursevi
@@ -158,34 +159,9 @@ export default function GroupPicker({ courseId, courseName }: { courseId: string
             )}
 
             {groups.length > 0 && (
-                <fieldset className="mb-5">
-                    <legend className="text-sm font-semibold text-zinc-900">Način plaćanja</legend>
-                    <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                        {PAYMENT_PLANS.map((option) => {
-                            const selected = paymentPlan === option.value;
-                            return (
-                                <label
-                                    key={option.value}
-                                    className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm transition ${selected ? "border-purple-400 bg-purple-50" : "border-zinc-200 bg-white hover:border-purple-200"}`}
-                                >
-                                    <input
-                                        type="radio"
-                                        name="payment-plan"
-                                        value={option.value}
-                                        checked={selected}
-                                        onChange={() => setPaymentPlan(option.value)}
-                                        className="mt-1 accent-purple-600"
-                                    />
-                                    <span>
-                                        <span className="block font-semibold text-zinc-900">{option.label}</span>
-                                        <span className="block text-zinc-500">{option.hint}</span>
-                                    </span>
-                                </label>
-                            );
-                        })}
-                    </div>
-                    <p className="mt-2 text-xs text-zinc-500">Izbor možeš da promeniš u „Moji kursevi” dok se grupa ne potvrdi.</p>
-                </fieldset>
+                <div className="mb-5">
+                    <PaymentPlanPicker value={paymentPlan} onChange={setPaymentPlan} />
+                </div>
             )}
 
             {groups.length === 0 ? (

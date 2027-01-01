@@ -1,6 +1,10 @@
 "use client";
 
 import MyCourses from "../../src/features/groups/MyCourses";
+import MyInvitations from "../../src/features/groups/MyInvitations";
+import MyPayments from "../../src/features/payments/MyPayments";
+import { useAsync } from "../../src/hooks/useAsync";
+import { getMyPlans } from "../../src/lib/api/payments";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -16,6 +20,7 @@ export default function MyAccountPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const hadUser = useRef(false);
+    const plans = useAsync(() => (isAuthenticated ? getMyPlans() : Promise.resolve([])), `${isAuthenticated}`);
 
     useEffect(() => {
         if (authLoading) return;
@@ -80,7 +85,7 @@ export default function MyAccountPage() {
                 <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 sm:py-14 md:flex-row md:items-center md:justify-between">
                     <div className="min-w-0">
                         <h1 className="break-words text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl">Zdravo{authUser ? `, ${vagabundoName(authUser)}` : ""}! 👋</h1>
-                        <p className="mt-3 max-w-2xl text-zinc-700">Ovde pratiš svoje prijave za kurseve i aktivnosti na njima.</p>
+                        <p className="mt-3 max-w-2xl text-zinc-700">Ovde pratiš svoje kurseve, pozive i uplate.</p>
                     </div>
                     <Link href="/courses" className="inline-flex w-fit items-center justify-center rounded-full bg-zinc-900 px-6 py-3 font-medium text-white transition hover:bg-zinc-700">
                         Pogledaj kurseve
@@ -89,13 +94,17 @@ export default function MyAccountPage() {
             </section>
 
             <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
+                <MyInvitations />
+
                 <section aria-labelledby="my-courses-heading">
                     <div>
                         <h2 id="my-courses-heading" className="text-2xl font-bold text-zinc-900 sm:text-3xl">Moji kursevi</h2>
                     </div>
 
-                    <MyCourses />
+                    <MyCourses plans={plans.data ?? []} onChange={plans.reload} />
                 </section>
+
+                <MyPayments plans={plans} />
 
                 {user && (
                     <section className="mt-12 rounded-3xl border border-zinc-200 bg-white p-6 sm:p-8">

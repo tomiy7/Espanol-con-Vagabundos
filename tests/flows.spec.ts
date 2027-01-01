@@ -100,9 +100,8 @@ test('admin: dodavanje polaznika -> pokretanje ispod minimuma -> zamrzavanje -> 
   await loginAs(page, s.admin);
   page.on('dialog', (d) => d.accept());
   await page.goto(`/admin/groups/${group.id}`);
-  const picker = page.getByLabel('Polaznik koga dodaješ');
-  await expect(picker).toBeEnabled();
-  await picker.selectOption({ label: `Nova Osoba (${u.email})` });
+  await page.getByLabel('Pronađi polaznika').fill(u.username);
+  await page.getByRole('button', { name: new RegExp(u.email) }).click();
   await page.getByRole('button', { name: 'Dodaj u grupu' }).click();
   await expect(page.getByText('Dodato u grupu: Nova Osoba.')).toBeVisible();
   await page.getByRole('button', { name: 'Pokreni grupu' }).click();

@@ -166,12 +166,15 @@ test.describe('uplate', () => {
   for (const [action, button, text] of [['confirm', 'Potvrdi uplatu', /Uplata potvrđena/], ['cancel', 'Otkaži', /Uplata otkazana/]] as const) {
     test(`${button}: red nestaje i stiže potvrda`, async ({ page }) => {
       await loginAs(page, s.admin);
-      await mock(page, `${PAYMENTS}/payments/pending`, { json: [payment] });
-      const calls = await mock(page, `${PAYMENTS}/payments/pay1/${action}`, { json: { message: 'ok' } }, 'POST');
+      await mock(page, `${PAYMENTS}/payments/plans`, { json: [] });
+      let done = false;
+      await page.route(`${PAYMENTS}/payments/pending`, (r) => r.fulfill({ json: done ? [] : [payment], headers: { 'access-control-allow-origin': '*' } }));
+      const calls = await mock(page, `${PAYMENTS}/payments/pay1/${action}`, { status: 204, body: '' }, 'POST');
+      page.on('request', (r) => { if (r.url().endsWith(`/pay1/${action}`) && r.method() === 'POST') done = true; });
       page.on('dialog', (d) => d.accept());
       await page.goto('/admin/payments');
       await expect(page.getByText('39.400 RSD')).toBeVisible();
-      await page.getByRole('button', { name: button }).click();
+      await page.getByRole('button', { name: button, exact: true }).click();
       await expect(page.getByText(text)).toBeVisible();
       await expect(page.getByText('Nema uplata na čekanju.')).toBeVisible();
       expect(calls).toHaveLength(1);

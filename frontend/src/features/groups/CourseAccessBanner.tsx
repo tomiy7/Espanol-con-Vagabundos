@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { CourseAccessState } from "./useCourseAccess";
 import { CheckIcon, LockIcon } from "../../components/icons";
+import { formatDate } from "./labels";
 
 const PENDING_TEXT: Record<string, string> = {
     Searching: "Tvoja prijava čeka popunu grupe.",
@@ -36,7 +37,8 @@ export default function CourseAccessBanner({
             <p className="flex gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
                 <CheckIcon className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>Upisan/a si na ovaj kurs · otključano <strong>{unlocked}</strong> od {totalLessons} lekcija.
-                {unlocked < totalLessons && " Nove lekcije se otključavaju svake nedelje."}</span>
+                {unlocked < totalLessons && !state.accessUntil && " Nove lekcije se otključavaju svake nedelje."}
+                {state.accessUntil && ` Sadržaj kursa možeš da vidiš do ${formatDate(state.accessUntil)}`}</span>
             </p>
         );
     }
@@ -48,7 +50,7 @@ export default function CourseAccessBanner({
         return (
             <div className={box}>
                 <span className="flex gap-2"><LockIcon className="mt-0.5 h-4 w-4 shrink-0 text-purple-700" /><span>Lekcije su dostupne polaznicima kursa. Prijavi se da vidiš svoj pristup.</span></span>
-                <Link href="/login" className={button}>Prijavi se</Link>
+                <Link href={`/login?next=${encodeURIComponent(`/courses/${courseId}`)}`} className={button}>Prijavi se</Link>
             </div>
         );
     }

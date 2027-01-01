@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const AUTH = 'http://127.0.0.1:5201', COURSES = 'http://127.0.0.1:5202', GROUPS = 'http://127.0.0.1:5203', PAY = 'http://127.0.0.1:5204';
+const AUTH = 'http://127.0.0.1:5201', COURSES = 'http://127.0.0.1:5202', GROUPS = 'http://127.0.0.1:5203';
 const PASSWORD = 'Lozinka1!';
 const sql = (db, q) => execFileSync('docker', ['exec', 'qa-ecv-db-1', 'psql', '-U', 'postgres', '-d', db, '-tAc', q], { encoding: 'utf8' }).trim();
 
@@ -35,7 +35,9 @@ const [course] = await call(COURSES, 'GET', '/courses');
 out.courseId = course.id;
 out.lessons = (await call(COURSES, 'GET', `/courses/${course.id}`)).lessons.map((l) => ({ id: l.id, title: l.title }));
 
-// Payments ne primenjuje migracije sam: sema se kopira iz lokalnog paymentsdb (samo sema).
+// Cene za sve tipove upisa, samo u QA kopiji kataloga: bez cene plan placanja ceka i nema uplatnice.
+sql('coursesdb', `update courses set price_individual=coalesce(price_individual,60000), price_pair=coalesce(price_pair,45000) where id='${course.id}'`);
+
 const mk = async (time) => (await call(GROUPS, 'POST', '/groups', { courseId: course.id, slots: ['Monday', 'Wednesday', 'Friday'].map((d) => ({ dayOfWeek: d, time, professorId: out.professor.id })), formationWindowDays: 30 }, out.admin.accessToken)).groupId;
 const mine = await call(GROUPS, 'GET', '/enrollments/mine', undefined, out.active.accessToken);
 if (!mine.length) {
@@ -44,7 +46,6 @@ if (!mine.length) {
   await call(GROUPS, 'POST', `/groups/${out.activeGroup}/start`, { force: true }, out.admin.accessToken);
   out.openGroup = await mk('11:00:00');
   await call(GROUPS, 'POST', `/groups/${out.openGroup}/members`, { userId: out.pending.id }, out.admin.accessToken);
-  await call(PAY, 'POST', '/payments', { courseId: course.id, productType: 'Course', payerName: 'Qa Student', amount: 39400, currency: 'RSD' }, out.student.accessToken).catch((e) => console.log('payment seed:', e.message));
 } else {
   out.activeGroup = mine[0].groupId;
   out.openGroup = (await call(GROUPS, 'GET', '/enrollments/mine', undefined, out.pending.accessToken))[0].groupId;

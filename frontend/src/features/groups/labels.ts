@@ -56,7 +56,7 @@ const ENROLLMENT_STATUS_LABELS: Record<EnrollmentStatus, string> = {
 
 export const PAYMENT_PLANS: { value: PaymentPlan; label: string; hint: string }[] = [
     { value: "Full", label: "Odjednom", hint: "Cela suma jednom uplatnicom." },
-    { value: "Installments", label: "Na rate", hint: "Dve rate; rokove dobijaš mejlom kad se grupa potvrdi." },
+    { value: "Installments", label: "Na rate", hint: "Dve rate; rokove vidiš u delu „Moje uplate” kad se grupa potvrdi." },
 ];
 
 export function paymentPlanLabel(plan: string) {
@@ -79,30 +79,8 @@ export function enrollmentStatusLabel(status: string) {
     return ENROLLMENT_STATUS_LABELS[status as EnrollmentStatus] ?? UNKNOWN;
 }
 
-// Groups vraca poruke na engleskom; prikazujemo nas tekst po kodu greske,
-// a backend poruku samo kad kod ne znamo.
-const GROUPS_ERROR_MESSAGES: Record<string, string> = {
-    INVALID_ENROLLMENT: "Upis nije moguć.",
-    INVALID_INVITATION: "Pozivnica nije važeća.",
-    INVALID_COURSE_ID: "Kurs ne postoji.",
-    CANNOT_CANCEL: "Ovaj upis ne može da se otkaže.",
-    CANNOT_FREEZE: "Ovaj upis ne može da se zamrzne.",
-    CANNOT_UNFREEZE: "Ovaj upis ne može da se odmrzne.",
-    CANNOT_CREATE_GROUP: "Grupa ne može da se napravi. Proveri termine i profesore.",
-    CANNOT_ADD_MEMBER: "Polaznik ne može da se doda: grupa je možda popunjena ili je polaznik već upisan na ovaj kurs.",
-    CANNOT_ASSIGN: "Termin ne može da se dodeli.",
-    CANNOT_START: "Grupa ne može da se pokrene.",
-    CANNOT_COMPLETE: "Grupa ne može da se završi.",
-    CANNOT_SCHEDULE: "Datum ne može da se postavi: mora biti u budućnosti (najviše godinu dana), a grupa još nije počela.",
-    CANNOT_CHANGE_PAYMENT_PLAN: "Način plaćanja više ne može da se promeni ovde jer je grupa potvrđena. Javi nam se preko kontakt forme.",
-    ENROLLMENT_NOT_FOUND: "Upis nije pronađen.",
-    GROUP_NOT_FOUND: "Grupa nije pronađena.",
-    INVITATION_NOT_FOUND: "Pozivnica nije pronađena.",
-    CONFLICT: "Podaci su se u međuvremenu promenili. Osveži stranicu i pokušaj ponovo.",
-};
-
 export function groupsErrorText(error: unknown) {
-    return errorText(error, "Servis za grupe", GROUPS_ERROR_MESSAGES);
+    return errorText(error, "Servis za grupe");
 }
 
 export function formatDate(value: string | null) {

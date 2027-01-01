@@ -7,10 +7,11 @@ import { AuthAlert, AuthCard, authButtonClass, authInputClass, authLinkClass } f
 import { ResendConfirmationButton } from "../../src/components/ResendConfirmationButton";
 import { authErrorText, confirmEmail, INVALID_TOKEN } from "../../src/lib/api/auth";
 import { ApiError } from "../../src/lib/api/http";
+import { getMyInvitations } from "../../src/lib/api/groups";
 import { setTokens } from "../../src/lib/auth/tokens";
 
 // Link iz mejla posle registracije: /verify-email?token=...
-// Uspeh = korisnik je odmah prijavljen i ide na pocetnu.
+// Uspeh = korisnik je odmah prijavljen i ide na pocetnu (ili na svoj nalog, ako ga tamo ceka poziv za par).
 
 type Status = "loading" | "success" | "invalid" | "error";
 
@@ -36,7 +37,9 @@ function VerifyEmail() {
             .then((tokens) => {
                 setTokens(tokens.accessToken, tokens.refreshToken);
                 setStatus("success");
-                setTimeout(() => router.push("/"), 1500);
+                // Neuspela provera poziva ne sme da pokvari potvrdu mejla.
+                const target = getMyInvitations().then((list) => (list.length > 0 ? "/my-account" : "/"), () => "/");
+                setTimeout(() => void target.then((path) => router.push(path)), 1500);
             })
             .catch((err) => {
                 if (err instanceof ApiError && (err.code === INVALID_TOKEN || err.status === 400)) {
@@ -62,7 +65,7 @@ function VerifyEmail() {
         return (
             <AuthCard
                 title="Email je potvrđen 🎉"
-                description="Prijavljen/a si. Vodimo te na početnu stranu..."
+                description="Prijavljen/a si. Vodimo te dalje..."
             >
                 <Link href="/" className={authLinkClass}>
                     Idi na početnu

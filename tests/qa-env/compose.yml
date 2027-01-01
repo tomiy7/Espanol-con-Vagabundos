@@ -9,7 +9,7 @@ services:
     volumes: ["./init.sql:/docker-entrypoint-initdb.d/1.sql"]
     healthcheck: { test: ["CMD-SHELL","psql -U postgres -d paymentsdb -c 'select 1' -h 127.0.0.1"], interval: 3s, retries: 30 }
   rabbitmq:
-    image: rabbitmq:4-management-alpine
+    image: rabbitmq:4.4.1-management-alpine
     environment: { RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER}", RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASSWORD}" }
     healthcheck: { test: ["CMD","rabbitmq-diagnostics","-q","ping"], interval: 5s, timeout: 10s, retries: 30 }
   mailpit:
@@ -18,7 +18,7 @@ services:
     ports: ["127.0.0.1:8125:8025"]
   auth.api:
     <<: *svc
-    image: auth.api
+    image: ${QA_IMAGE_PREFIX:-}auth.api
     ports: ["127.0.0.1:5201:8080"]
     environment:
       ConnectionStrings__Default: Host=db;Port=5432;Database=authdb;Username=postgres;Password=${DB_PASSWORD}
@@ -32,7 +32,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
   courses.api:
     <<: *svc
-    image: courses.api
+    image: ${QA_IMAGE_PREFIX:-}courses.api
     ports: ["127.0.0.1:5202:8080"]
     environment:
       ConnectionStrings__Default: Host=db;Port=5432;Database=coursesdb;Username=postgres;Password=${DB_PASSWORD}
@@ -42,7 +42,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
   groups.api:
     <<: *svc
-    image: groups.api
+    image: ${QA_IMAGE_PREFIX:-}groups.api
     ports: ["127.0.0.1:5203:8080"]
     environment:
       ConnectionStrings__Default: Host=db;Port=5432;Database=groupsdb;Username=postgres;Password=${DB_PASSWORD}
@@ -57,15 +57,21 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
   payments.api:
     <<: *svc
-    image: payments.api
+    image: ${QA_IMAGE_PREFIX:-}payments.api
     ports: ["127.0.0.1:5204:8080"]
     environment:
       ConnectionStrings__Default: Host=db;Port=5432;Database=paymentsdb;Username=postgres;Password=${DB_PASSWORD}
       Jwt__Secret: ${JWT_SECRET}
+      CoursesService__BaseUrl: http://courses.api:8080
+      # Izmisljen racun sa ispravnim kontrolnim brojem; bez racuna servis ne pravi uplatnice (503).
+      Payments__Receiver__Account: "160000000123456729"
+      RabbitMq__HostName: rabbitmq
+      RabbitMq__UserName: ${RABBITMQ_USER}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD}
       ASPNETCORE_ENVIRONMENT: Development
   notifications.api:
     <<: *svc
-    image: notifications.api
+    image: ${QA_IMAGE_PREFIX:-}notifications.api
     environment:
       ConnectionStrings__Default: Host=db;Port=5432;Database=notificationsdb;Username=postgres;Password=${DB_PASSWORD}
       AuthService__BaseUrl: http://auth.api:8080

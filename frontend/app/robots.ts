@@ -7,7 +7,7 @@ export default function robots(): MetadataRoute.Robots {
             userAgent: "*",
             allow: "/",
             // Nalozi, paneli i linkovi iz mejlova nemaju sta da traze u pretrazi.
-            disallow: ["/admin", "/professor", "/my-account", "/api/", "/verify-email", "/reset-password"],
+            disallow: ["/admin", "/professor", "/my-account", "/api/", "/verify-email", "/reset-password", "/invitations"],
         },
         sitemap: `${SITE_URL}/sitemap.xml`,
     };

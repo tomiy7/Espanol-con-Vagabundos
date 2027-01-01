@@ -3,7 +3,7 @@
 
 import { getApiBaseUrl, type ApiService } from "./config";
 import { REQUEST_TIMEOUT_MS } from "./timeout";
-import { refreshSession } from "../auth/session";
+import { isSessionUnreachable, refreshSession } from "../auth/session";
 import { clearTokens, getAccessToken, readStoredAccessToken } from "../auth/tokens";
 
 export class ApiError extends Error {
@@ -29,6 +29,8 @@ type ApiRequestOptions = Omit<RequestInit, "body" | "headers"> & {
     headers?: Record<string, string>;
     /** Dodaje "Authorization: Bearer <token>". */
     auth?: boolean;
+    /** Odgovor je fajl (npr. PDF): vraca se Blob umesto JSON-a. */
+    blob?: boolean;
     /** Proverava oblik uspesnog odgovora; neispravan odgovor postaje ApiError umesto da obori stranu. */
     isValid?: (data: unknown) => boolean;
 };
@@ -43,7 +45,7 @@ const DEFAULT_ERROR_MESSAGE = "Došlo je do greške. Pokušaj ponovo.";
 const BAD_RESPONSE_MESSAGE = "Server je poslao neispravan odgovor. Pokušaj ponovo.";
 const NOT_LOGGED_IN_MESSAGE = "Potrebno je da se prijaviš.";
 
-// Auth/Payments vracaju { error, message }, Groups ProblemDetails { detail, code },
+// Auth vraca { error, message }, ostali ProblemDetails { detail, code },
 // a ASP.NET validacija { title, errors }.
 function getErrorMessage(data: unknown): string | undefined {
     if (!data || typeof data !== "object") {
@@ -112,7 +114,7 @@ export async function apiRequest<T>(
     path: string,
     options: ApiRequestOptions = {}
 ): Promise<T> {
-    const { body, headers = {}, auth = false, isValid, ...init } = options;
+    const { body, headers = {}, auth = false, blob = false, isValid, ...init } = options;
     const baseUrl = getApiBaseUrl(service);
 
     if (!baseUrl) {
@@ -134,6 +136,10 @@ export async function apiRequest<T>(
             token = getAccessToken();
         }
 
+        if (!token && isSessionUnreachable()) {
+            throw new ApiError(NETWORK_ERROR_MESSAGE, 0);
+        }
+
         if (!token) {
             throw new ApiError(NOT_LOGGED_IN_MESSAGE, 401);
         }
@@ -152,7 +158,7 @@ export async function apiRequest<T>(
                 signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
             });
 
-            return { response, data: await parseBody(response) };
+            return { response, data: blob && response.ok ? await response.blob() : await parseBody(response) };
         } catch {
             throw new ApiError(NETWORK_ERROR_MESSAGE, 0);
         }
@@ -161,17 +167,21 @@ export async function apiRequest<T>(
     let { response, data } = await send();
 
     // Server je odbio token (npr. sat na racunaru kasni): obnovi sesiju i probaj jos jednom.
-    if (response.status === 401 && auth && (await refreshSession(token))) {
-        token = getAccessToken();
-        ({ response, data } = await send());
+    if (response.status === 401 && auth) {
+        if (await refreshSession(token)) {
+            token = getAccessToken();
+            ({ response, data } = await send());
+
+            // Ni nov token ne vazi: odjavi korisnika svuda na sajtu.
+            if (response.status === 401 && readStoredAccessToken() === token) {
+                clearTokens();
+            }
+        } else if (isSessionUnreachable()) {
+            throw new ApiError(NETWORK_ERROR_MESSAGE, 0);
+        }
     }
 
     if (!response.ok) {
-        // Ni nov token ne vazi: odjavi korisnika svuda na sajtu.
-        if (response.status === 401 && auth && readStoredAccessToken() === token) {
-            clearTokens();
-        }
-
         throw new ApiError(
             getErrorMessage(data) ?? DEFAULT_ERROR_MESSAGE,
             response.status,

@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useAsync } from "../../hooks/useAsync";
 import { ErrorState, LoadingState } from "../../components/PanelState";
 import { cancelEnrollment, changePaymentPlan, getMyEnrollments, type MyEnrollment, type PaymentPlan } from "../../lib/api/groups";
+import type { Plan } from "../../lib/api/payments";
 import { formatDate, groupTypeLabel, groupsErrorText, paymentPlanLabel } from "./labels";
 
 type StatusInfo = { label: string; hint: string; style: string };
@@ -59,11 +60,14 @@ const SELF_CANCELLABLE = new Set(["Searching", "Ready"]);
 
 function EnrollmentCard({
     enrollment,
+    plan,
     busy,
     onCancel,
     onChangePlan,
 }: {
     enrollment: MyEnrollment;
+    /** Postoji tek kad je grupa potvrdjena; od tada se uplate vode u "Moje uplate". */
+    plan?: Plan;
     busy: boolean;
     onCancel?: () => void;
     /** Samo pre potvrde grupe (backend vraca 400 posle toga). */
@@ -86,8 +90,11 @@ function EnrollmentCard({
             {info.hint && <p className="mt-3 text-sm leading-6 text-zinc-600">{info.hint}</p>}
 
             <p className="mt-3 text-sm text-zinc-600">
-                Plaćanje: <span className="font-semibold text-zinc-900">{paymentPlanLabel(enrollment.paymentPlan)}</span>
-                {onChangePlan && (
+                Plaćanje: <span className="font-semibold text-zinc-900">{paymentPlanLabel(plan?.kind ?? enrollment.paymentPlan)}</span>
+                {plan && (
+                    <a href="#uplate" className="ml-2 font-semibold text-purple-700 underline">Moje uplate</a>
+                )}
+                {!plan && onChangePlan && (
                     <button
                         type="button"
                         disabled={busy}
@@ -130,7 +137,11 @@ function EnrollmentCard({
     );
 }
 
-export default function MyCourses() {
+export default function MyCourses({ plans, onChange }: { plans: Plan[]; onChange: () => void }) {
+    function planFor(enrollment: MyEnrollment) {
+        return plans.find((plan) => plan.enrollmentId === enrollment.id && plan.status !== "Cancelled");
+    }
+
     const enrollments = useAsync(getMyEnrollments);
     const [busyId, setBusyId] = useState<string | null>(null);
     const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -151,6 +162,7 @@ export default function MyCourses() {
             await cancelEnrollment(enrollment.id);
             setMessage({ type: "success", text: `Prijava za ${name} je otkazana.` });
             enrollments.reload();
+            onChange();
         } catch (error) {
             setMessage({ type: "error", text: groupsErrorText(error) });
         } finally {
@@ -221,6 +233,7 @@ export default function MyCourses() {
                         <EnrollmentCard
                             key={enrollment.id}
                             enrollment={enrollment}
+                            plan={planFor(enrollment)}
                             busy={busyId !== null}
                             onCancel={SELF_CANCELLABLE.has(enrollment.status) ? () => void handleCancel(enrollment) : undefined}
                             onChangePlan={SELF_CANCELLABLE.has(enrollment.status) ? (plan) => void handleChangePlan(enrollment, plan) : undefined}
@@ -234,7 +247,7 @@ export default function MyCourses() {
                     <h3 className="mb-3 text-lg font-semibold text-zinc-900">Završeni</h3>
                     <ul className="grid gap-4 md:grid-cols-2">
                         {completed.map((enrollment) => (
-                            <EnrollmentCard key={enrollment.id} enrollment={enrollment} busy={false} />
+                            <EnrollmentCard key={enrollment.id} enrollment={enrollment} plan={planFor(enrollment)} busy={false} />
                         ))}
                     </ul>
                 </div>

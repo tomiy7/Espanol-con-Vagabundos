@@ -119,6 +119,10 @@ type LoadCase = { name: string; role: Role | 'guest'; route: string; api: string
 const LOADS: LoadCase[] = [
   { name: 'moj nalog: podaci', role: 'student', route: '/my-account', api: `${AUTH}/auth/me`, error: /Nije moguće učitati|Greška pri povezivanju/, retry: true },
   { name: 'moj nalog: moji kursevi', role: 'student', route: '/my-account', api: `${GROUPS}/enrollments/mine`, error: /Došlo je do greške|nije dostupan/, retry: true },
+  { name: 'moj nalog: uplate', role: 'student', route: '/my-account', api: `${PAYMENTS}/payments/my`, error: /Došlo je do greške|nije dostupan/, retry: true },
+  { name: 'moj nalog: planovi', role: 'student', route: '/my-account', api: `${PAYMENTS}/payments/plans/mine`, error: /Došlo je do greške|nije dostupan/, retry: true },
+  { name: 'prijava: profesori', role: 'student', route: '/enrollment', api: `${AUTH}/auth/professors`, error: /Došlo je do greške|nije dostupan/, retry: true, open: (page) => page.getByRole('button', { name: /^Individualno/ }).click() },
+  { name: 'profesor: uplate', role: 'professor', route: '/professor/payments', api: `${PAYMENTS}/payments/plans`, error: /Došlo je do greške|nije dostupan/, retry: true },
   { name: 'prijava: lista kurseva', role: 'guest', route: '/enrollment', api: `${COURSES}/courses`, error: /grešk/i, retry: false },
   { name: 'prijava: grupe', role: 'student', route: '/enrollment', api: /\/groups\/available/, error: /Došlo je do greške|nije dostupan/, retry: true, open: (page) => page.getByRole('button', { name: /^Grupno/ }).click() },
   { name: 'kurs: provera pristupa', role: 'active', route: `/courses/${s.courseId}`, api: /\/enrollments\/access/, error: /trenutno ne može da se proveri/, retry: false },
@@ -202,7 +206,8 @@ test.describe('akcije se ne šalju dvaput', () => {
   test('potvrda uplate', async ({ page }) => {
     await loginAs(page, s.admin);
     await mock(page, `${PAYMENTS}/payments/pending`, { json: [{ id: 'p1', userId: s.student.id, courseId: s.courseId, productType: 'Course', amount: 1, currency: 'RSD', referenceNumber: '1', createdAt: '2026-12-01T10:00:00Z' }] });
-    const calls = await mock(page, /\/payments\/p1\/confirm/, { json: {}, delay: 800 }, 'POST');
+    await mock(page, `${PAYMENTS}/payments/plans`, { json: [] });
+    const calls = await mock(page, /\/payments\/p1\/confirm/, { status: 204, body: '', delay: 800 }, 'POST');
     await page.goto('/admin/payments');
     await page.getByRole('button', { name: 'Potvrdi uplatu' }).dblclick();
     await expect(page.getByText(/Uplata potvrđena/)).toBeVisible();

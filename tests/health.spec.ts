@@ -23,6 +23,7 @@ const PUBLIC: [string, number, RegExp][] = [
   ['/verify-email', 200, /Link više ne važi/],
   ['/uslovi-koriscenja', 200, /Uslovi korišćenja/],
   ['/politika-privatnosti', 200, /Politika privatnosti/],
+  ['/invitations/nepostojeci-token', 200, /Učitavanje poziva|Poziv ne postoji/],
   ['/ova-strana-ne-postoji', 404, /Stranica nije pronađena/],
   ['/courses/nije-uuid', 404, /Stranica nije pronađena/],
   ['/courses/00000000-0000-0000-0000-000000000000', 404, /Stranica nije pronađena/],
@@ -46,7 +47,7 @@ test('nepostojeća lekcija postojećeg kursa -> 404', async ({ page }) => {
   expect(response!.status()).toBe(404);
 });
 
-for (const route of ['/my-account', '/admin', '/admin/payments', '/admin/groups', '/admin/users', '/professor', '/professor/groups', `/admin/groups/${s.openGroup}`, `/professor/groups/${s.openGroup}`]) {
+for (const route of ['/my-account', '/admin', '/admin/payments', '/admin/groups', '/admin/users', '/professor', '/professor/groups', '/professor/payments', `/admin/groups/${s.openGroup}`, `/professor/groups/${s.openGroup}`]) {
   test(`gost na ${route.replace(s.openGroup, ':id')} ide na /login`, async ({ page }) => {
     await page.goto(route);
     await expect(page).toHaveURL(/\/login$/);
@@ -65,7 +66,7 @@ for (const [role, route] of FORBIDDEN) {
 }
 
 const ALLOWED: [Role, string, RegExp][] = [
-  ['admin', '/admin', /Uplate na čekanju/], ['admin', '/admin/groups', /^Grupe$/], ['admin', '/admin/users', /^Korisnici$/],
+  ['admin', '/admin', /^Uplate$/], ['professor', '/professor/payments', /^Uplate$/], ['admin', '/admin/groups', /^Grupe$/], ['admin', '/admin/users', /^Korisnici$/],
   ['admin', `/admin/groups/${s.openGroup}`, /Kurs španskog/], ['professor', '/professor', /Moje grupe/],
   ['professor', `/professor/groups/${s.activeGroup}`, /Kurs španskog/], ['student', '/my-account', /Moji kursevi/],
 ];

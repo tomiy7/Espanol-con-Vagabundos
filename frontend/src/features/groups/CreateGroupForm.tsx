@@ -1,21 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { DAYS, groupsErrorText } from "../../../src/features/groups/labels";
-import { getUserDisplayName, type UserDetail } from "../../../src/lib/api/auth";
-import type { CourseOption } from "../../../src/lib/api/courses";
-import { createGroup, type DayOfWeek } from "../../../src/lib/api/groups";
+import { DAYS, groupsErrorText } from "./labels";
+import type { Professor } from "../../lib/api/auth";
+import type { CourseOption } from "../../lib/api/courses";
+import { createGroup, type DayOfWeek } from "../../lib/api/groups";
 
 type SlotForm = { dayOfWeek: DayOfWeek | ""; time: string; professorId: string };
 
 // Ista granica kao u Groups servisu.
 const MAX_WINDOW_DAYS = 90;
 
-const EMPTY_SLOTS: SlotForm[] = [
-    { dayOfWeek: "Monday", time: "18:00", professorId: "" },
-    { dayOfWeek: "Wednesday", time: "18:00", professorId: "" },
-    { dayOfWeek: "Friday", time: "18:00", professorId: "" },
-];
+const DEFAULT_DAYS: DayOfWeek[] = ["Monday", "Wednesday", "Friday"];
 
 const inputClass =
     "w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900 outline-none transition focus:border-purple-400 focus:ring-2 focus:ring-purple-100";
@@ -27,12 +23,19 @@ export default function CreateGroupForm({
     onCancel,
 }: {
     courses: CourseOption[];
-    professors: UserDetail[];
+    professors: Professor[];
     onCreated: () => void;
     onCancel: () => void;
 }) {
     const [courseId, setCourseId] = useState(courses[0]?.id ?? "");
-    const [slots, setSlots] = useState<SlotForm[]>(EMPTY_SLOTS);
+    const [slots, setSlots] = useState<SlotForm[]>(
+        // Profesor pravi grupu samo sa sobom, pa je odmah izabran.
+        DEFAULT_DAYS.map((dayOfWeek) => ({
+            dayOfWeek,
+            time: "18:00",
+            professorId: professors.length === 1 ? professors[0].id : "",
+        }))
+    );
     const [windowDays, setWindowDays] = useState("7");
     const [error, setError] = useState("");
     const [saving, setSaving] = useState(false);
@@ -171,7 +174,7 @@ export default function CreateGroupForm({
                                 <option value="">Izaberi profesora</option>
                                 {professors.map((professor) => (
                                     <option key={professor.id} value={professor.id}>
-                                        {getUserDisplayName(professor)}
+                                        {professor.fullName}
                                     </option>
                                 ))}
                             </select>

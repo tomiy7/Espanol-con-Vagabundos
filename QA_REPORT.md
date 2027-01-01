@@ -14,7 +14,7 @@ Ostatak izveštaja opisuje stanje **pre** popravki.
 
 - **Rešeno na frontendu:** BUG-01, 02, 03, 04 (za naloge sa mejlom malim slovima), 05, 06, 07, 09-19, 21, 24.
 - **Čeka backend:** BUG-22, kao i serverski deo za BUG-03, 04 i 20 (`docs/BACKEND-BUGOVI.md`).
-- **Čeka odluku ili podatke:** BUG-08 (broj rata) i BUG-23 (podaci o vlasniku).
+- **Naknadno (1. januar 2027, posle pokretanja iz tabele):** na `dev`-u su rešeni BUG-22 i serverski deo za BUG-03 i 04; ostaje BUG-20. Broj rata je **dve** (tako pravi Payments); BUG-08 pada dok se u Directusu na početnoj ne ispravi „četiri”. BUG-23: za demo stoje podaci jasno označeni kao primer, pa testovi namerno padaju.
 - Preostalih 7 padova po browseru su BUG-08 (1), BUG-20 na serveru (1), BUG-22 (3) i BUG-23 (2).
 - Tri testa su usklađena sa novim pravilima: lozinka je ograničena na 72 bajta (registracija i nova lozinka), a zauzetost korisničkog imena se proverava tek kad su sva polja ispravna.
 

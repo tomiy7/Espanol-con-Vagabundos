@@ -3,12 +3,10 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
+import DirectEnrollment from "../../src/features/groups/DirectEnrollment";
 import GroupPicker from "../../src/features/groups/GroupPicker";
 import { coursePriceLabel, formatRsd, getCourses, type CourseListItem } from "../../src/lib/api/courses";
 import { ArrowLeftIcon, CheckIcon } from "../../src/components/icons";
-import ContactForm from "../ContactForm";
-import { useAuth } from "../../src/hooks/useAuth";
-import { isValidEmail } from "../../src/lib/auth/email";
 
 type Course = CourseListItem;
 
@@ -49,11 +47,6 @@ function EnrollmentContent() {
     const [coursesError, setCoursesError] = useState("");
     const [selectedCourseId, setSelectedCourseId] = useState(requestedCourseId ?? "");
     const [selectedType, setSelectedType] = useState<EnrollmentType | "">("");
-    const [partnerEmail, setPartnerEmail] = useState("");
-    const [partnerError, setPartnerError] = useState("");
-    // Individualno i u paru: prijava ide kao poruka (kontakt forma), dok backend nema te tokove.
-    const [showRequest, setShowRequest] = useState(false);
-    const { user } = useAuth();
 
     useEffect(() => {
         let active = true;
@@ -85,27 +78,6 @@ function EnrollmentContent() {
         () => courses.find((course) => course.id === selectedCourseId),
         [courses, selectedCourseId]
     );
-
-    function handleContinue() {
-        if (selectedType === "pair" && !isValidEmail(partnerEmail.trim())) {
-            setPartnerError("Unesi ispravnu e-mail adresu osobe sa kojom želiš da učiš.");
-            document.getElementById("partner-email")?.focus();
-            return;
-        }
-
-        setShowRequest(true);
-    }
-
-    function requestMessage() {
-        const course = selectedCourse ? `„${selectedCourse.name}”` : "";
-        const partner = partnerEmail.trim();
-
-        if (selectedType === "pair") {
-            return `Želim da se prijavim na kurs ${course}, nastava u paru${partner ? ` sa osobom: ${partner}` : ""}.\nTermini koji nam odgovaraju: `;
-        }
-
-        return `Želim da se prijavim na kurs ${course}, individualna nastava.\nTermini koji mi odgovaraju: `;
-    }
 
     return (
         <main className="flex-1 bg-mist px-4 py-10 sm:px-6 sm:py-16">
@@ -146,7 +118,7 @@ function EnrollmentContent() {
                                     <button
                                         key={course.id}
                                         type="button"
-                                        onClick={() => { setSelectedCourseId(course.id); setShowRequest(false); }}
+                                        onClick={() => { setSelectedCourseId(course.id); }}
                                         aria-pressed={selected}
                                         className={`flex items-center justify-between gap-4 rounded-2xl border p-4 text-left transition ${selected ? "border-purple-400 bg-purple-50 ring-2 ring-purple-100" : "border-zinc-200 bg-white hover:border-purple-200 hover:bg-purple-50/40"}`}
                                     >
@@ -178,7 +150,7 @@ function EnrollmentContent() {
                                 <button
                                     key={option.id}
                                     type="button"
-                                    onClick={() => { setSelectedType(option.id); setShowRequest(false); }}
+                                    onClick={() => { setSelectedType(option.id); }}
                                     aria-pressed={selected}
                                     className={`rounded-2xl border p-5 text-left transition ${selected ? "border-purple-400 bg-purple-50 ring-2 ring-purple-100" : "border-zinc-200 bg-white hover:border-purple-300"}`}
                                 >
@@ -205,7 +177,7 @@ function EnrollmentContent() {
                                 <>
                                     <h3 className="text-lg font-semibold text-zinc-900">Individualna nastava</h3>
                                     <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-600">
-                                        Časovi jedan na jedan, sa profesorom i terminom koji dogovaramo zajedno sa tobom. Klikni „Nastavi” i pošalji nam prijavu.
+                                        Izaberi profesora, a termin dogovarate zajedno posle prijave.
                                     </p>
                                 </>
                             )}
@@ -214,23 +186,8 @@ function EnrollmentContent() {
                                 <>
                                     <h3 className="text-lg font-semibold text-zinc-900">Prijava u paru</h3>
                                     <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-600">
-                                        Unesi e-mail adresu osobe sa kojom želiš da učiš, pa klikni „Nastavi”.
+                                        Unesi e-mail adresu osobe sa kojom želiš da učiš. Poslaćemo joj poziv, a termine dogovaramo kad ga prihvati.
                                     </p>
-                                    <label htmlFor="partner-email" className="mt-5 block text-sm font-medium text-zinc-700">E-mail prijatelja</label>
-                                    <input
-                                        id="partner-email"
-                                        type="email"
-                                        autoComplete="email"
-                                        value={partnerEmail}
-                                        onChange={(event) => { setPartnerEmail(event.target.value); setPartnerError(""); setShowRequest(false); }}
-                                        placeholder="ime@email.com"
-                                        aria-invalid={Boolean(partnerError)}
-                                        aria-describedby="partner-email-error"
-                                        className="mt-2 w-full max-w-md rounded-xl border border-zinc-300 bg-white px-4 py-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-purple-400 focus:ring-2 focus:ring-purple-100"
-                                    />
-                                    {partnerError && (
-                                        <p id="partner-email-error" role="alert" className="mt-2 text-sm text-red-600">{partnerError}</p>
-                                    )}
                                 </>
                             )}
 
@@ -247,37 +204,20 @@ function EnrollmentContent() {
                                     )}
                                 </>
                             )}
+
+                            {(selectedType === "individual" || selectedType === "pair") &&
+                                (selectedCourse ? (
+                                    <DirectEnrollment
+                                        key={`${selectedType}-${selectedCourse.id}`}
+                                        type={selectedType}
+                                        courseId={selectedCourse.id}
+                                    />
+                                ) : (
+                                    <p className="mt-4 text-sm text-zinc-500">Prvo izaberi kurs.</p>
+                                ))}
                         </div>
                     )}
 
-                    {selectedType !== "group" && (
-                    <div className="mt-8 flex flex-col gap-4 border-t border-zinc-100 pt-6 sm:flex-row sm:items-center sm:justify-between">
-                        <p className="text-sm text-zinc-500">{selectedCourse ? `Izabrani kurs: ${selectedCourse.name}` : "Prvo izaberi kurs."}</p>
-                        <button
-                            type="button"
-                            onClick={handleContinue}
-                            disabled={!selectedCourse || !selectedType || coursesLoading || Boolean(coursesError)}
-                            className="rounded-full bg-lavender px-7 py-3.5 text-sm font-semibold text-zinc-900 transition hover:bg-lavender-strong disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            Nastavi
-                        </button>
-                    </div>
-                    )}
-                    {showRequest && selectedType !== "group" && (
-                        <div className="mt-6 rounded-2xl bg-lavender p-5 sm:p-7">
-                            <h3 className="text-lg font-semibold text-zinc-900">Pošalji prijavu</h3>
-                            <p className="mb-5 mt-1 text-sm leading-6 text-zinc-700">
-                                Dopuni termine koji ti odgovaraju i pošalji. Javljamo ti se mejlom da dogovorimo profesora i početak.
-                            </p>
-                            <ContactForm
-                                key={`${selectedCourseId}-${selectedType}`}
-                                defaultName={[user?.firstName, user?.lastName].filter(Boolean).join(" ")}
-                                defaultEmail={user?.email}
-                                defaultMessage={requestMessage()}
-                                submitLabel="Pošalji prijavu"
-                            />
-                        </div>
-                    )}
                 </section>
             </div>
         </main>

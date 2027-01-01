@@ -1,5 +1,7 @@
 # API ugovor: frontend ↔ backend (MVP nedelja)
 
+> Zamenjeno novijim uputstvom: [`FRONTEND-INTEGRATION.md`](FRONTEND-INTEGRATION.md). Ako se razlikuju, važi ono.
+
 Ovo je dogovor šta backend vraća i šta frontend očekuje. Ako nešto treba drugačije, **promeni ovde i javi**, pa frontend prati ovaj fajl.
 
 Oznake: ✅ već postoji · 🔧 postoji, treba izmena · 🆕 treba napraviti

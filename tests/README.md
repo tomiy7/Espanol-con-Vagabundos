@@ -13,10 +13,10 @@ Testovi rade nad **izolovanom kopijom**: posebne prazne baze, poseban RabbitMQ i
 
 ```bash
 # 1. backend
+# slike se grade iz tekućeg koda: docker compose build
 C="docker compose -f tests/qa-env/compose.yml --env-file .env"
 $C up -d db rabbitmq mailpit && sleep 15
 docker exec coursesdb  pg_dump    -U postgres coursesdb  | docker exec -i qa-ecv-db-1 psql -q -U postgres coursesdb
-docker exec paymentsdb pg_dump -s -U postgres paymentsdb | docker exec -i qa-ecv-db-1 psql -q -U postgres paymentsdb
 $C up -d
 node tests/qa-env/cors-proxy.mjs &
 

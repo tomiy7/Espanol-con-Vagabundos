@@ -2,7 +2,6 @@
 // Refresh token je jednokratan: posle svakog obnavljanja server vraca nov, a stari ponistava.
 
 import { getApiBaseUrl } from "../api/config";
-import { REQUEST_TIMEOUT_MS } from "../api/timeout";
 import {
     clearTokens,
     decodeJwtPayload,
@@ -15,9 +14,21 @@ import {
     setTokens,
 } from "./tokens";
 
+// Iskoriscen token poslat posle 10 s server smatra kradjom i odjavljuje korisnika sa svih uredjaja.
+// Zato se bez odgovora ponavlja samo jednom i odmah (2 x 4 s je ispod te granice).
+const REFRESH_TIMEOUT_MS = 4_000;
+
 let inFlight: Promise<boolean> | null = null;
-// Refresh token za koji server nije odgovorio: ne pokusavamo u krug, vec tek posle osvezavanja strane.
+// Refresh token uz koji je server javio prolaznu gresku: ne pokusavamo u krug, vec tek posle osvezavanja strane.
 let unreachableFor: string | null = null;
+
+// Mreza se vratila: dozvoli nov pokusaj bez osvezavanja strane.
+if (typeof window !== "undefined") {
+    window.addEventListener("online", () => {
+        unreachableFor = null;
+        notifyAuthChange();
+    });
+}
 
 function isExpired(accessToken: string) {
     const payload = decodeJwtPayload(accessToken);
@@ -38,6 +49,34 @@ export function isSessionPending() {
     );
 }
 
+/** Da li je sesija ostala sacuvana, a samo trenutno ne moze da se obnovi (server ili mreza ne rade). */
+export function isSessionUnreachable() {
+    const refreshToken = readStoredRefreshToken();
+
+    return refreshToken !== null && refreshToken === unreachableFor;
+}
+
+async function postRefresh(refreshToken: string) {
+    const response = await fetch(`${getApiBaseUrl("auth")}/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refreshToken }),
+        signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
+    });
+
+    // Telo mora da stigne celo: bez novog tokena stari vise ne vredi.
+    const text = await response.text();
+    let data: unknown = null;
+
+    try {
+        data = JSON.parse(text);
+    } catch {
+        // neispravan odgovor
+    }
+
+    return { status: response.status, data };
+}
+
 async function requestNewTokens(staleAccessToken: string | null): Promise<boolean> {
     // Drugi tab je mozda vec obnovio sesiju dok smo cekali red.
     const current = getAccessToken();
@@ -49,22 +88,18 @@ async function requestNewTokens(staleAccessToken: string | null): Promise<boolea
         return false;
     }
 
-    let status = 0;
-    let data: unknown = null;
-
-    try {
-        const response = await fetch(`${getApiBaseUrl("auth")}/auth/refresh`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ refreshToken }),
-            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        });
-
-        status = response.status;
-        data = await response.json().catch(() => null);
-    } catch {
-        // server nije dostupan
+    // Bez mreze nista nije poslato, pa token sigurno jos vazi.
+    if (!navigator.onLine) {
+        unreachableFor = refreshToken;
+        notifyAuthChange();
+        return false;
     }
+
+    const result = await postRefresh(refreshToken)
+        .catch(() => postRefresh(refreshToken))
+        .catch(() => null);
+    const status = result?.status ?? 0;
+    const data = result?.data;
 
     // U medjuvremenu se korisnik odjavio ili prijavio: ovaj odgovor vise ne vazi.
     if (readStoredRefreshToken() !== refreshToken) return getAccessToken() !== null;
@@ -74,13 +109,14 @@ async function requestNewTokens(staleAccessToken: string | null): Promise<boolea
         return true;
     }
 
-    if (status === 0 || status >= 500) {
-        // Prolazna greska: refresh token cuvamo za sledeci pokusaj.
+    if (status >= 500) {
+        // Prolazna greska na serveru: stari token i dalje vazi, cuvamo ga za sledeci pokusaj.
         unreachableFor = refreshToken;
         notifyAuthChange();
         return false;
     }
 
+    // Odbijen, ili ne znamo da li je iskoriscen (bez odgovora): korisnik se prijavljuje ponovo.
     clearTokens();
     return false;
 }

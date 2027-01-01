@@ -33,6 +33,8 @@ export type GroupSummary = {
     maxSize: number;
     formationWindowEndsAt: string | null;
     slots: Slot[];
+    /** Profesor kog je ucenik izabrao za individualne casove. */
+    requestedProfessorId?: string | null;
 };
 
 export type GroupMember = {
@@ -40,6 +42,9 @@ export type GroupMember = {
     userId: string;
     fullName: string | null;
     status: EnrollmentStatus;
+    /** null kad Auth nije dostupan. */
+    email: string | null;
+    phone: string | null;
 };
 
 export type GroupDetail = Omit<GroupSummary, "memberCount"> & {
@@ -91,10 +96,10 @@ export function createGroup(request: CreateGroupRequest) {
     });
 }
 
-export function addGroupMember(groupId: string, userId: string) {
+export function addGroupMember(groupId: string, userId: string, paymentPlan: PaymentPlan = "Full") {
     return apiRequest<{ enrollmentId: string; groupId: string }>("groups", `/groups/${groupId}/members`, {
         method: "POST",
-        body: { userId },
+        body: { userId, paymentPlan },
         auth: true,
     });
 }
@@ -108,7 +113,46 @@ export function startGroup(groupId: string, force = false) {
     });
 }
 
-/** Samo admin. Rucno zatvaranje grupe, tesko se vraca. */
+/** Osoblje, pre pocetka: isti upis i uplate prelaze u drugu otvorenu grupu istog kursa. */
+export function moveGroupMember(groupId: string, enrollmentId: string, targetGroupId: string) {
+    return apiRequest<null>("groups", `/groups/${groupId}/members/${enrollmentId}/move`, {
+        method: "POST",
+        body: { targetGroupId },
+        auth: true,
+    });
+}
+
+/** Osoblje. time: "HH:mm:ss". */
+export function assignSlot(
+    groupId: string,
+    slot: { slotIndex: number; dayOfWeek: DayOfWeek; time: string; professorId: string }
+) {
+    return apiRequest<null>("groups", `/groups/${groupId}/assign-professor-slot`, {
+        method: "POST",
+        body: slot,
+        auth: true,
+    });
+}
+
+export type AuditEntry = {
+    id: string;
+    actorUserId: string;
+    action: string;
+    entityType: string;
+    entityId: string;
+    details: string | null;
+    createdAt: string;
+};
+
+/** Osoblje: ko je sta uradio na grupi ili upisu, najnovije prvo. */
+export function getAudit(entityId: string) {
+    return apiRequest<AuditEntry[]>("groups", `/audit?entityId=${entityId}&take=100`, {
+        auth: true,
+        isValid: Array.isArray,
+    });
+}
+
+/** Osoblje. Rucno zatvaranje grupe, tesko se vraca. */
 export function completeGroup(groupId: string) {
     return apiRequest<null>("groups", `/groups/${groupId}/complete`, {
         method: "POST",
@@ -163,6 +207,8 @@ export type CourseAccess = {
     enrollmentId: string | null;
     /** Gornja granica otkljucanih lekcija (po 3 nedeljno od starta grupe). */
     unlockedLessons: number;
+    /** Posle zavrsetka kursa: do kada je sadrzaj jos dostupan. */
+    accessUntil?: string | null;
 };
 
 /** Svi moji upisi, ukljucujuci zavrsene i otkazane. */
@@ -193,6 +239,69 @@ export function joinGroup(groupId: string, paymentPlan: PaymentPlan = "Full") {
     return apiRequest<{ enrollmentId: string; groupId: string }>("groups", "/enrollments/group", {
         method: "POST",
         body: { groupId, paymentPlan },
+        auth: true,
+    });
+}
+
+/** Individualni casovi sa izabranim profesorom. */
+export function enrollIndividual(courseId: string, professorId: string, paymentPlan: PaymentPlan) {
+    return apiRequest<{ enrollmentId: string; groupId: string }>("groups", "/enrollments/individual", {
+        method: "POST",
+        body: { courseId, professorId, paymentPlan },
+        auth: true,
+    });
+}
+
+/** Poziv stize na mejl; partner ne mora da ima nalog. */
+export function invitePartner(courseId: string, inviteeEmail: string, paymentPlan: PaymentPlan) {
+    return apiRequest<{ enrollmentId: string; invitationId: string }>("groups", "/enrollments/invite-partner", {
+        method: "POST",
+        body: { courseId, inviteeEmail, paymentPlan },
+        auth: true,
+    });
+}
+
+export type Invitation = {
+    id: string;
+    status: "Pending" | "Accepted" | "Declined" | "Expired";
+    isExpired: boolean;
+    courseId: string;
+    courseName: string | null;
+    inviterName: string | null;
+};
+
+export type MyInvitation = {
+    token: string;
+    courseId: string;
+    courseName: string | null;
+    inviterName: string | null;
+    expiresAt: string;
+};
+
+/** Javno: pregled poziva pre prijave. */
+export function getInvitation(token: string) {
+    return apiRequest<Invitation>("groups", `/invitations/${encodeURIComponent(token)}`, {
+        isValid: (data) => typeof (data as Invitation | null)?.status === "string",
+    });
+}
+
+/** Otvoreni pozivi za mejl prijavljenog korisnika. */
+export function getMyInvitations() {
+    return apiRequest<MyInvitation[]>("groups", "/invitations/mine", { auth: true, isValid: Array.isArray });
+}
+
+/** 404 i kad je poziv stigao na mejl drugog naloga. */
+export function acceptInvitation(token: string, paymentPlan: PaymentPlan) {
+    return apiRequest<{ enrollmentId: string; groupId: string }>(
+        "groups",
+        `/invitations/${encodeURIComponent(token)}/accept`,
+        { method: "POST", body: { paymentPlan }, auth: true }
+    );
+}
+
+export function declineInvitation(token: string) {
+    return apiRequest<null>("groups", `/invitations/${encodeURIComponent(token)}/decline`, {
+        method: "POST",
         auth: true,
     });
 }

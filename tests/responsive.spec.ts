@@ -7,7 +7,7 @@ const PAGES: [Role | 'guest', string][] = [
   ['guest', '/'], ['guest', '/courses'], ['guest', `/courses/${s.courseId}`], ['guest', '/enrollment'], ['guest', '/login'], ['guest', '/register'],
   ['guest', '/forgot-password'], ['guest', '/reset-password?token=x'], ['guest', '/verify-email'], ['guest', '/uslovi-koriscenja'], ['guest', '/politika-privatnosti'], ['guest', '/nema-strane'],
   ['student', '/my-account'], ['active', '/my-account'], ['active', `/courses/${s.courseId}`], ['active', `/courses/${s.courseId}/lessons/${s.lessons[0].id}`], ['student', '/enrollment'],
-  ['professor', '/professor/groups'], ['professor', `/professor/groups/${s.activeGroup}`],
+  ['professor', '/professor/groups'], ['professor', '/professor/payments'], ['professor', `/professor/groups/${s.activeGroup}`],
   ['admin', '/admin/payments'], ['admin', '/admin/groups'], ['admin', `/admin/groups/${s.openGroup}`], ['admin', '/admin/users'],
 ];
 
@@ -121,9 +121,13 @@ test.describe('dugi podaci u admin panelu', () => {
           await page.setViewportSize({ width, height: 900 });
           await loginAs(page, s.admin);
           await mock(page, `${AUTH}/auth/admin/users`, { json: [person] }, 'GET');
+          await mock(page, /\/auth\/users\/search/, { json: [{ id: person.id, fullName: `${person.firstName} ${person.lastName}`, username: 'ana', email: person.email }] });
           await page.goto(route);
           if (route === '/admin/users') await expect(page.getByText('@ana')).toBeVisible();
-          else await expect(page.getByLabel('Polaznik koga dodaješ')).toBeEnabled();
+          else {
+            await page.getByLabel('Pronađi polaznika').fill('ana');
+            await expect(page.getByRole('button', { name: new RegExp(person.email) })).toBeVisible();
+          }
           expect((await layoutProblems(page)).filter((p) => !p.startsWith('izlazi iz kartice: input'))).toEqual([]);
         });
       }

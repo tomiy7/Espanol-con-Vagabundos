@@ -21,12 +21,6 @@ services:
   paymentsdb:
     image: postgres:16
 
-  payments.api:
-    image: payments.api
-    build:
-      context: .
-      dockerfile: Services/Payments/PaymentsService.API/Dockerfile
-
   directus:
     image: directus/directus:latest
     environment:
@@ -52,15 +46,6 @@ services:
   notificationsdb:
     image: postgres:16
 
-  mailpit:
-    image: axllent/mailpit:latest
-
-  notifications.api:
-    image: notifications.api
-    build:
-      context: .
-      dockerfile: Services/Notifications/NotificationsService.API/Dockerfile
-
   # Frontend (Next.js). Pokrece se samo uz profil, da ne smeta lokalnom `npm run dev`:
   #   docker compose --profile frontend up -d --build frontend
   # NEXT_PUBLIC_* su javne adrese (pretrazivac) i ulaze u build; *_INTERNAL_URL koristi server.
@@ -73,7 +58,7 @@ services:
         NEXT_PUBLIC_AUTH_URL: ${PUBLIC_AUTH_URL:-http://localhost:5001}
         NEXT_PUBLIC_COURSES_URL: ${PUBLIC_COURSES_URL:-http://localhost:5002}
         NEXT_PUBLIC_GROUPS_URL: ${PUBLIC_GROUPS_URL:-http://localhost:5003}
-        NEXT_PUBLIC_PAYMENTS_URL: ${PUBLIC_PAYMENTS_URL:-http://localhost:5004}
+        NEXT_PUBLIC_PAYMENTS_URL: ${PUBLIC_PAYMENTS_URL:-http://localhost:5005}
         NEXT_PUBLIC_DIRECTUS_URL: ${PUBLIC_DIRECTUS_URL:-http://localhost:8055}
         NEXT_PUBLIC_SITE_URL: ${FRONTEND_BASE_URL:-http://localhost:3000}
     environment:
@@ -94,6 +79,21 @@ services:
       - directus
     networks:
       - backend
+
+  mailpit:
+    image: axllent/mailpit:latest
+
+  notifications.api:
+    image: notifications.api
+    build:
+      context: .
+      dockerfile: Services/Notifications/NotificationsService.API/Dockerfile
+
+  payments.api:
+    image: payments.api
+    build:
+      context: .
+      dockerfile: Services/Payments/PaymentsService.API/Dockerfile
 
 volumes:
   auth_data:

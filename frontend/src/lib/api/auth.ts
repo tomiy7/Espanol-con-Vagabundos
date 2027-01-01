@@ -1,5 +1,4 @@
 import { ApiError, apiRequest } from "./http";
-import { emailVariants } from "../auth/email";
 import { isTokenPair, type AuthTokens } from "../auth/tokens";
 
 export type Role = "admin" | "professor" | "student";
@@ -61,24 +60,12 @@ export function authErrorText(error: unknown) {
 }
 
 /** identifier: korisnicko ime ili mejl. 401 = pogresni podaci, 403 EMAIL_NOT_CONFIRMED = nepotvrdjen mejl. */
-export async function login(identifier: string, password: string) {
-    const value = identifier.trim();
-    const variants = value.includes("@") ? emailVariants(value) : [value];
-
-    for (const [index, variant] of variants.entries()) {
-        try {
-            return await apiRequest<AuthTokens>("auth", "/auth/login", {
-                method: "POST",
-                body: { identifier: variant, password },
-                isValid: isTokenPair,
-            });
-        } catch (error) {
-            const hasNext = index < variants.length - 1;
-            if (!hasNext || !(error instanceof ApiError) || error.status !== 401) throw error;
-        }
-    }
-
-    throw new ApiError("Pogrešno korisničko ime ili lozinka.", 401);
+export function login(identifier: string, password: string) {
+    return apiRequest<AuthTokens>("auth", "/auth/login", {
+        method: "POST",
+        body: { identifier: identifier.trim(), password },
+        isValid: isTokenPair,
+    });
 }
 
 /** Uspeh = korisnik je odmah prijavljen (isti odgovor kao login). */
@@ -91,23 +78,19 @@ export function confirmEmail(token: string) {
 }
 
 /** Uvek 200 (ne otkriva da li nalog postoji). Najvise jedan mejl u minutu. */
-export async function resendConfirmation(email: string) {
-    for (const variant of emailVariants(email)) {
-        await apiRequest<unknown>("auth", "/auth/resend-confirmation", {
-            method: "POST",
-            body: { email: variant },
-        });
-    }
+export function resendConfirmation(email: string) {
+    return apiRequest<unknown>("auth", "/auth/resend-confirmation", {
+        method: "POST",
+        body: { email: email.trim() },
+    });
 }
 
 /** Uvek 200. Link u mejlu vazi 1 h. */
-export async function forgotPassword(email: string) {
-    for (const variant of emailVariants(email)) {
-        await apiRequest<unknown>("auth", "/auth/forgot-password", {
-            method: "POST",
-            body: { email: variant },
-        });
-    }
+export function forgotPassword(email: string) {
+    return apiRequest<unknown>("auth", "/auth/forgot-password", {
+        method: "POST",
+        body: { email: email.trim() },
+    });
 }
 
 export function resetPassword(token: string, password: string, confirmPassword: string) {
@@ -117,7 +100,24 @@ export function resetPassword(token: string, password: string, confirmPassword: 
     });
 }
 
-/** Admin i profesor (profesor cita kontakt ucenika iz svoje grupe). */
-export function getUserById(userId: string) {
-    return apiRequest<UserDetail>("auth", `/auth/admin/users/${userId}`, { auth: true });
+// --- Pretraga ljudi (bez admin prava) ---
+
+export type Professor = { id: string; fullName: string };
+
+/** Prijavljen korisnik: profesori za izbor, bez kontakata. */
+export function getProfessors() {
+    return apiRequest<Professor[]>("auth", "/auth/professors", { auth: true, isValid: Array.isArray });
+}
+
+export type StudentSearchResult = { id: string; fullName: string; username: string; email: string };
+
+export const STUDENT_SEARCH_MIN = 3;
+export const STUDENT_SEARCH_MAX = 100;
+
+/** Osoblje: najvise 20 ucenika po imenu, korisnickom imenu ili mejlu. */
+export function searchStudents(query: string) {
+    return apiRequest<StudentSearchResult[]>("auth", `/auth/users/search?q=${encodeURIComponent(query)}`, {
+        auth: true,
+        isValid: Array.isArray,
+    });
 }

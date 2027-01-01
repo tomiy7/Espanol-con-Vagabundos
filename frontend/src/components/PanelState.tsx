@@ -1,18 +1,21 @@
 "use client";
 
+import { ERROR_MESSAGES, statusMessage } from "../lib/api/errorMessages";
 import { ApiError } from "../lib/api/http";
 
-/** codeMessages: nas tekst po kodu greske iz backend-a (ima prednost nad porukom servisa). */
-export function errorText(error: unknown, serviceName: string, codeMessages?: Record<string, string>) {
-    if (error instanceof ApiError) {
-        if (error.status === 0) return `${serviceName} trenutno nije dostupan. Proveri da li je pokrenut.`;
-        if (error.status === 403) return "Nemaš dozvolu za ovu akciju.";
-        if (error.code && codeMessages?.[error.code]) return codeMessages[error.code];
-        return error.message;
-    }
+/** Tekst za korisnika: prvo po kodu greske, zatim po HTTP statusu. */
+export function errorText(error: unknown, serviceName: string) {
+    if (!(error instanceof ApiError)) return statusMessage(500);
+    if (error.status === 0) return `${serviceName} trenutno nije dostupan. Pokušaj ponovo.`;
 
-    return "Došlo je do greške. Pokušaj ponovo.";
+    // 409 = neko je u medjuvremenu promenio podatke; Groups tada moze poslati kod akcije.
+    if (error.status === 409 && !CONFLICT_CODES.has(error.code ?? "")) return statusMessage(409);
+
+    return ERROR_MESSAGES[error.code ?? ""] ?? statusMessage(error.status);
 }
+
+// Kodovi za koje 409 nije "osvezi pa pokusaj", nego jasan razlog.
+const CONFLICT_CODES = new Set(["ALREADY_OWNED", "PLAN_HAS_PAYMENTS", "USERNAME_EXISTS", "EMAIL_EXISTS"]);
 
 export function LoadingState({ text = "Učitavanje..." }: { text?: string }) {
     return <div className="rounded-2xl bg-white p-6 text-sm text-zinc-500">{text}</div>;

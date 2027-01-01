@@ -68,13 +68,13 @@ export const alerts = (page: Page) => page.locator('[role="alert"]:not(#__next-r
 
 export const uid = (prefix = 'q') => `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
-export async function mailToken(request: APIRequestContext, email: string, route: 'verify-email' | 'reset-password') {
+export async function mailToken(request: APIRequestContext, email: string, route: 'verify-email' | 'reset-password' | 'invitations') {
   let token = '';
   await expect.poll(async () => {
     const found = await (await request.get(`${MAILPIT}/api/v1/search`, { params: { query: `to:"${email}"` } })).json();
     for (const m of found.messages ?? []) {
       const full = await (await request.get(`${MAILPIT}/api/v1/message/${m.ID}`)).json();
-      const hit = `${full.HTML} ${full.Text}`.match(new RegExp(`${route}\\?token=([\\w-]+)`));
+      const hit = `${full.HTML} ${full.Text}`.match(new RegExp(route === 'invitations' ? 'invitations/([\\w-]+)' : `${route}\\?token=([\\w-]+)`));
       if (hit) { token = hit[1]; return true; }
     }
     return false;
@@ -83,8 +83,7 @@ export async function mailToken(request: APIRequestContext, email: string, route
 }
 
 /** Nov potvrdjen student preko pravog API-ja i mejla. */
-export async function newStudent(request: APIRequestContext, password = 'Lozinka1!') {
-  const username = uid('s');
+export async function newStudent(request: APIRequestContext, password = 'Lozinka1!', username = uid('s')) {
   const email = `${username}@example.test`;
   const created = await request.post(`${AUTH}/auth/register`, {
     data: { username, email, phone: '0612345678', password, confirmPassword: password, firstName: 'Nova', lastName: 'Osoba', gender: 'Female' },
@@ -93,6 +92,24 @@ export async function newStudent(request: APIRequestContext, password = 'Lozinka
   const confirmed = await request.post(`${AUTH}/auth/confirm-email`, { data: { token: await mailToken(request, email, 'verify-email') } });
   expect(confirmed.ok()).toBe(true);
   return { username, email, password, ...(await confirmed.json()) as { accessToken: string; refreshToken: string } };
+}
+
+/** Poziv pravog API-ja u ime naloga; baca gresku ako ne uspe. */
+export async function api(request: APIRequestContext, token: string, method: 'GET' | 'POST' | 'PUT', url: string, data?: unknown) {
+  const res = await request.fetch(url, { method, data, headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok()) throw new Error(`${method} ${url} -> ${res.status()} ${await res.text()}`);
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
+}
+
+/** Potvrdjena grupa (3 polaznika + datum): posle nje Payments pravi planove i uplatnice. */
+export async function confirmedGroup(request: APIRequestContext, paymentPlan = 'Full') {
+  const s = seed();
+  const [group, ...students] = await Promise.all([newGroup(request), newStudent(request), newStudent(request), newStudent(request)]);
+  for (const u of students) await api(request, u.accessToken, 'POST', `${GROUPS}/enrollments/group`, { groupId: group.id, paymentPlan });
+  await api(request, s.admin.accessToken, 'PUT', `${GROUPS}/groups/${group.id}/planned-start`, { plannedStartAt: new Date(Date.now() + 20 * 864e5).toISOString() });
+  for (const u of students) await expect.poll(async () => (await api(request, u.accessToken, 'GET', `${PAYMENTS}/payments/plans/mine`)).length, { timeout: 30_000, message: 'plan placanja' }).toBe(1);
+  return { group, students };
 }
 
 /** Nova otvorena grupa; termini su nasumicni jer profesor ne sme imati preklapanje. */

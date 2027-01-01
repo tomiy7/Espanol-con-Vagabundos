@@ -21,7 +21,10 @@ Da probaš od nule, napravi novog polaznika (mejl tipa `test1@vagabundos.test`, 
 - [ ] Prijava na kurs → Grupno → izbor grupe i načina plaćanja → "Prijavi se u ovu grupu"
 - [ ] Mejl "Prijava je primljena"
 - [ ] Moj nalog → Moji kursevi: status, promena plaćanja, otkazivanje
-- [ ] Individualno / U paru → "Nastavi" → popunjena forma → "Pošalji prijavu"
+- [ ] Individualno → izbor profesora → "Pošalji prijavu"
+- [ ] U paru → mejl partnera → "Pošalji poziv" → link iz mejla → partner prihvata
+- [ ] Kad grupa dobije datum: Moj nalog → Moje uplate → uplatnica (PDF), promena na dve rate
+- [ ] Strana kursa → "Kupi samo e-book" → QR kod i uplatnica
 
 ## 3. Admin
 
@@ -29,7 +32,8 @@ Da probaš od nule, napravi novog polaznika (mejl tipa `test1@vagabundos.test`, 
 - [ ] Grupa → postavi datum prvog časa → "Pokreni grupu" → polaznik dobija mejl "Kurs počinje"
 - [ ] Zamrzni / Otkaži upis kod polaznika
 - [ ] Korisnici: promena uloge (polaznik → profesor)
-- [ ] Uplate: lista (uplate pravi Payments, deo u izradi)
+- [ ] Uplate: potvrda uplate, zakasnele, "Za odluku" (plaćeno pa otkazano)
+- [ ] Grupa: pretraga i dodavanje polaznika, premeštanje u drugu grupu, istorija izmena
 
 ## 4. Polaznik u pokrenutoj grupi
 
@@ -39,12 +43,19 @@ Da probaš od nule, napravi novog polaznika (mejl tipa `test1@vagabundos.test`, 
 
 ## 5. Profesor
 
-- [ ] Profesorski panel → moje grupe → polaznici sa telefonom i mejlom
+- [ ] Profesorski panel → Grupe → polaznici sa telefonom i mejlom
+- [ ] Individualna prijava → "Dodeli" termin
+- [ ] Uplate: profesor može da potvrdi uplatu
 - [ ] Directus: otvori lekciju → ikonica za pregled → sajt sa strane, prikaz na telefonu
 - [ ] Lekcija "Glagoli ser i estar" je namerno neobjavljena: vidi se samo u pregledu
 - [ ] Homepage → verzija "draft" → izmena se vidi u pregledu, a ne na sajtu
 
+## Pre demoa u `.env`
+
+- [ ] `PAYMENT_RECEIVER_ACCOUNT` (18 cifara): bez njega nema uplatnica ni kupovine e-knjige
+
 ## Pre demoa u Directusu
 
+- [ ] Početna: "dve rate po 19.700 din" umesto četiri po 9.850
 - [ ] Cena e-knjige (sada 30 RSD, test vrednost) i cene za individualno / u paru
 - [ ] Po želji objavi lekciju 3 posle demoa pregleda

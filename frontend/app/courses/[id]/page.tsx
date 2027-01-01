@@ -1,6 +1,7 @@
 
 import Link from "next/link";
 import CourseLessonsList from "./CourseLessonsList";
+import BuyEbook from "../../../src/features/payments/BuyEbook";
 import { notFound } from "next/navigation";
 import {
     formatRsd,
@@ -226,7 +227,7 @@ export default async function CoursePage({
                         </Link>
 
                         <p className="mt-3 text-center text-xs leading-5 text-zinc-500">
-                            Biraš individualno, u paru ili u grupi. Uplatnicu dobijaš kad se tvoja grupa popuni.
+                            Biraš individualno, u paru ili u grupi. Uplatnicu dobijaš kad grupa dobije datum prvog časa.
                         </p>
 
                         {course.prices.ebook !== null && (
@@ -242,6 +243,7 @@ export default async function CoursePage({
                                         {formatRsd(course.prices.ebook)}
                                     </span>
                                 </p>
+                                <BuyEbook courseId={course.id} />
                             </div>
                         )}
                     </div>

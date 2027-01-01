@@ -1,82 +1,104 @@
 import { expect, test, type Page } from '@playwright/test';
-import { GROUPS, loginAs, mock, seed } from './helpers';
+import { AUTH, GROUPS, alerts, loginAs, mock, seed } from './helpers';
 
 const s = seed();
-const form = (page: Page) => page.locator('main form');
+const main = (page: Page) => page.locator('main');
 
-async function choosePair(page: Page, email: string) {
+async function choose(page: Page, type: RegExp) {
   await page.goto('/enrollment');
-  await page.getByRole('button', { name: /^U paru/ }).click();
-  await page.locator('#partner-email').fill(email);
-  await page.getByRole('button', { name: 'Nastavi', exact: true }).click();
+  await page.getByRole('button', { name: type }).click();
 }
 
-test('„Nastavi” je onemogućeno dok način nije izabran', async ({ page }) => {
-  await page.goto('/enrollment');
-  await expect(page.getByText('Izabrani kurs:')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Nastavi', exact: true })).toBeDisabled();
+for (const type of [/^Individualno/, /^U paru/, /^Grupno/]) {
+  test(`gost (${type.source}): link za prijavu vraća na isti kurs`, async ({ page }) => {
+    await choose(page, type);
+    await expect(main(page).getByRole('link', { name: 'Prijavi se' })).toHaveAttribute('href', `/login?next=${encodeURIComponent(`/enrollment?courseId=${s.courseId}`)}`);
+  });
+}
+
+test('posle prijave se vraća na započet upis', async ({ page }) => {
+  await choose(page, /^Individualno/);
+  await main(page).getByRole('link', { name: 'Prijavi se' }).click();
+  await page.locator('#identifier').fill(s.student.username);
+  await page.locator('#password').fill(s.password);
+  await page.getByRole('button', { name: 'Prijavi se' }).click();
+  await expect(page).toHaveURL(new RegExp(`/enrollment\\?courseId=${s.courseId}$`));
 });
 
-test('individualno: prijava se šalje kao poruka sa nazivom kursa', async ({ page }) => {
-  const calls = await mock(page, '**/api/contact', { json: { ok: true } });
-  await page.goto(`/enrollment?courseId=${s.courseId}`);
-  await page.getByRole('button', { name: /^Individualno/ }).click();
-  await page.getByRole('button', { name: 'Nastavi', exact: true }).click();
-  await form(page).locator('[name=name]').fill('Ana');
-  await form(page).locator('[name=email]').fill('ana@example.test');
-  await page.getByRole('button', { name: 'Pošalji prijavu' }).click();
-  await expect(form(page).getByRole('status')).toHaveText(/poslata/);
-  expect(calls[0].body.message).toContain('individualna nastava');
-});
+for (const next of ['https://example.com/x', '//example.com', '/\\example.com', 'javascript:alert(1)']) {
+  test(`?next=${next} ne vodi van sajta`, async ({ page }) => {
+    await page.goto(`/login?next=${encodeURIComponent(next)}`);
+    await page.locator('#identifier').fill(s.student.username);
+    await page.locator('#password').fill(s.password);
+    await page.getByRole('button', { name: 'Prijavi se' }).click();
+    await expect(page).toHaveURL(/^http:\/\/localhost:3100\/$/);
+  });
+}
 
-test('prijavljenom korisniku su ime i email popunjeni', async ({ page }) => {
+test('individualno: bez izabranog profesora se ne šalje', async ({ page }) => {
   await loginAs(page, s.student);
-  await page.goto('/enrollment');
-  await page.getByRole('button', { name: /^Individualno/ }).click();
-  await page.getByRole('button', { name: 'Nastavi', exact: true }).click();
-  await expect(form(page).locator('[name=email]')).toHaveValue(s.student.email);
+  const calls = await mock(page, `${GROUPS}/enrollments/individual`, { json: {} }, 'POST');
+  await choose(page, /^Individualno/);
+  await page.getByRole('button', { name: 'Pošalji prijavu' }).click();
+  await expect(alerts(page)).toHaveText('Izaberi profesora.');
+  expect(calls).toHaveLength(0);
 });
 
-test.describe('email prijatelja (type=email, tekst: „Unesi e-mail adresu…”)', () => {
-  for (const [name, value] of [['prazno', ''], ['neispravan format', 'nije-mejl'], ['samo razmaci', '   ']]) {
-    test(`[BUG-07] ${name}: ne prolazi dalje`, async ({ page }) => {
-      await choosePair(page, value);
-      await expect(page.getByRole('heading', { name: 'Pošalji prijavu' })).toBeHidden();
+test('individualno: šalje profesora i način plaćanja, samo jednom', async ({ page }) => {
+  await loginAs(page, s.student);
+  const calls = await mock(page, `${GROUPS}/enrollments/individual`, { json: { enrollmentId: 'e', groupId: 'g' }, delay: 800 }, 'POST');
+  await choose(page, /^Individualno/);
+  await page.getByLabel('Profesor').selectOption(s.professor.id);
+  await page.getByRole('radio', { name: /Na rate/ }).check();
+  await page.getByRole('button', { name: 'Pošalji prijavu' }).dblclick();
+  await expect(page.getByText('Prijava je poslata!')).toBeVisible();
+  expect(calls.map((c) => c.body)).toEqual([{ courseId: s.courseId, professorId: s.professor.id, paymentPlan: 'Installments' }]);
+});
+
+test('individualno: kad nema profesora, upućuje na kontakt', async ({ page }) => {
+  await loginAs(page, s.student);
+  await mock(page, `${AUTH}/auth/professors`, { json: [] });
+  await choose(page, /^Individualno/);
+  await expect(page.getByText('Trenutno nema slobodnih profesora')).toBeVisible();
+});
+
+test.describe('e-mail partnera', () => {
+  for (const [name, value] of [['prazno', ''], ['neispravan format', 'nije-mejl'], ['samo razmaci', '   '], ['svoja adresa', s.student.email.toUpperCase()]]) {
+    test(`[BUG-07] ${name}: ne šalje se`, async ({ page }) => {
+      await loginAs(page, s.student);
+      const calls = await mock(page, `${GROUPS}/enrollments/invite-partner`, { json: {} }, 'POST');
+      await choose(page, /^U paru/);
+      await page.locator('#partner-email').fill(value);
+      await page.getByRole('button', { name: 'Pošalji poziv' }).click();
+      await expect(alerts(page)).toHaveText(/Unesi/);
+      expect(calls).toHaveLength(0);
     });
   }
-  for (const [name, value] of [['najkraći (a@b.c)', 'a@b.c'], ['max (254)', 'a'.repeat(241) + '@example.test'], ['unicode', 'žana@example.test']]) {
-    test(`${name}: ulazi u poruku`, async ({ page }) => {
-      await choosePair(page, value);
-      const message = await form(page).locator('[name=message]').inputValue();
-      // WebKit/Chromium mogu unicode domen prevesti u punycode; lokalni deo ostaje.
-      expect(message).toContain(value.split('@')[1]);
-    });
-  }
-  test('[BUG-07] predugačko (3000): poruka ne prelazi granicu od 2000', async ({ page }) => {
-    await choosePair(page, 'a'.repeat(3000) + '@example.test');
-    const box = form(page).locator('[name=message]');
-    if (await box.isVisible()) expect((await box.inputValue()).length).toBeLessThanOrEqual(2000);
+  test('greška servera je na srpskom, a unos ostaje', async ({ page }) => {
+    await loginAs(page, s.student);
+    await mock(page, `${GROUPS}/enrollments/invite-partner`, { status: 400, json: { code: 'INVALID_INVITATION', detail: 'Too many invitations' } }, 'POST');
+    await choose(page, /^U paru/);
+    await page.locator('#partner-email').fill('a@b.rs');
+    await page.getByRole('button', { name: 'Pošalji poziv' }).click();
+    await expect(alerts(page)).toHaveText(/Poziv nije moguće poslati/);
+    await expect(page.locator('#partner-email')).toHaveValue('a@b.rs');
   });
 });
 
-test('promena načina sakriva započetu prijavu', async ({ page }) => {
-  await choosePair(page, 'a@b.rs');
-  await expect(page.getByRole('heading', { name: 'Pošalji prijavu' })).toBeVisible();
-  await page.getByRole('button', { name: /^Individualno/ }).click();
-  await expect(page.getByRole('heading', { name: 'Pošalji prijavu' })).toBeHidden();
-});
+for (const type of [/^Individualno/, /^U paru/]) {
+  test(`već upisan student ne može ponovo (${type.source})`, async ({ page }) => {
+    await loginAs(page, s.active);
+    await choose(page, type);
+    await expect(page.getByText('Već si prijavljen/a na ovaj kurs.')).toBeVisible();
+  });
+}
 
 test('nepoznat courseId u adresi: bira se postojeći kurs', async ({ page }) => {
   await page.goto('/enrollment?courseId=nepostojeci');
-  await expect(page.getByText(/Izabrani kurs: Kurs/)).toBeVisible();
+  await expect(main(page).getByRole('button', { name: /^Kurs/, pressed: true })).toBeVisible();
 });
 
 test.describe('grupno', () => {
-  test('gost dobija link za prijavu', async ({ page }) => {
-    await page.goto('/enrollment');
-    await page.getByRole('button', { name: /^Grupno/ }).click();
-    await expect(page.locator('main').getByRole('link', { name: 'Prijavi se' })).toHaveAttribute('href', '/login');
-  });
   test('već prijavljen student ne može ponovo', async ({ page }) => {
     await loginAs(page, s.active);
     await page.goto('/enrollment');
