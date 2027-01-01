@@ -54,6 +54,7 @@ builder.Services
     });
 
 builder.Services.AddAuthorization();
+builder.Services.AddPublicAccountRateLimit(builder.Configuration);
 
 // Repositories
 builder.Services.AddScoped<IUserRepository, UserRepository>();
@@ -102,6 +103,14 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
+// Produkcija: migracije su poseban korak pre pokretanja servisa (docker-compose.prod.yml).
+if (args is ["migrate"])
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+    return;
+}
+
 // Development: migracije se primenjuju same na startu (kao u Groups i Notifications).
 if (app.Environment.IsDevelopment())
 {
@@ -121,6 +130,7 @@ if (app.Environment.IsDevelopment())
 // Middleware
 app.UseExceptionHandler();
 app.UseCors("Frontend");
+app.UseRateLimiter();
 
 app.UseAuthentication();
 // Posle UseAuthentication: servisni kljuc (ServiceAuth:ApiKey) vazi samo za citanje korisnika.

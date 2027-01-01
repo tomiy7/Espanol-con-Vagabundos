@@ -12,6 +12,7 @@ using GroupsService.Application.Commands.CreateGroup;
 using GroupsService.Application.Commands.CreateIndividualEnrollment;
 using GroupsService.Application.Commands.FreezeEnrollment;
 using GroupsService.Application.Commands.InvitePartner;
+using GroupsService.Application.Commands.DissolveGroup;
 using GroupsService.Application.Commands.JoinGroup;
 using GroupsService.Application.Commands.MoveMember;
 using GroupsService.Application.Commands.RespondToInvitation;
@@ -23,6 +24,7 @@ using GroupsService.Application.Options;
 using GroupsService.Application.Queries.CheckAccess;
 using GroupsService.Application.Queries.GetAvailableGroups;
 using GroupsService.Application.Queries.GetEnrollmentById;
+using GroupsService.Application.Queries.GetFrozenEnrollments;
 using GroupsService.Application.Queries.GetGroupById;
 using GroupsService.Application.Queries.GetGroups;
 using GroupsService.Application.Queries.GetInvitationByToken;
@@ -100,6 +102,7 @@ builder.Services.AddScoped<CreateIndividualEnrollmentHandler>();
 builder.Services.AddScoped<CreateGroupHandler>();
 builder.Services.AddScoped<JoinGroupHandler>();
 builder.Services.AddScoped<MoveMemberHandler>();
+builder.Services.AddScoped<DissolveGroupHandler>();
 builder.Services.AddScoped<InvitePartnerHandler>();
 builder.Services.AddScoped<AcceptInvitationHandler>();
 builder.Services.AddScoped<DeclineInvitationHandler>();
@@ -118,6 +121,7 @@ builder.Services.AddScoped<GetGroupByIdHandler>();
 builder.Services.AddScoped<GetEnrollmentByIdHandler>();
 builder.Services.AddScoped<GetMyEnrollmentsHandler>();
 builder.Services.AddScoped<CheckAccessHandler>();
+builder.Services.AddScoped<GetFrozenEnrollmentsHandler>();
 builder.Services.AddScoped<GetInvitationByTokenHandler>();
 builder.Services.AddScoped<GetMyInvitationsHandler>();
 
@@ -173,6 +177,14 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 var app = builder.Build();
+
+// Produkcija: migracije su poseban korak pre pokretanja servisa (docker-compose.prod.yml).
+if (args is ["migrate"])
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<GroupDbContext>().Database.MigrateAsync();
+    return;
+}
 
 if (app.Environment.IsDevelopment())
 {

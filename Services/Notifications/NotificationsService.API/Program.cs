@@ -5,6 +5,7 @@ using NotificationsService.API.Data;
 using NotificationsService.API.Email;
 using NotificationsService.API.Handlers;
 using NotificationsService.API.Options;
+using NotificationsService.API.Payments;
 using NotificationsService.API.Recipients;
 using NotificationsService.API.Sending;
 using NotificationsService.API.Templates;
@@ -22,6 +23,7 @@ builder.Services.Configure<NotificationsOptions>(builder.Configuration.GetSectio
 builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection(SmtpOptions.SectionName));
 builder.Services.Configure<AuthServiceOptions>(builder.Configuration.GetSection(AuthServiceOptions.SectionName));
 builder.Services.Configure<CoursesServiceOptions>(builder.Configuration.GetSection(CoursesServiceOptions.SectionName));
+builder.Services.Configure<PaymentsServiceOptions>(builder.Configuration.GetSection(PaymentsServiceOptions.SectionName));
 
 // Jezik se bira u konfiguraciji; nepodrzan jezik obara servis odmah na startu.
 var templates = EmailTemplatesFactory.Create(
@@ -30,6 +32,7 @@ builder.Services.AddSingleton(templates);
 
 builder.Services.AddHttpClient<IUserDirectory, AuthServiceUserDirectory>(c => c.Timeout = TimeSpan.FromSeconds(5));
 builder.Services.AddHttpClient<ICourseDirectory, CoursesServiceDirectory>(c => c.Timeout = TimeSpan.FromSeconds(5));
+builder.Services.AddHttpClient<IPaymentSlipClient, PaymentsServiceSlipClient>(c => c.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<Notifier>();
 builder.Services.AddScoped<NotificationContext>();
@@ -54,11 +57,21 @@ if (rabbitMq.GetValue(nameof(RabbitMqOptions.Enabled), true))
         .AddHandler<GroupDissolved, GroupDissolvedHandler>()
         .AddHandler<FirstLessonRescheduled, FirstLessonRescheduledHandler>()
         .AddHandler<MemberMoved, MemberMovedHandler>()
+        .AddHandler<PaymentSlipReady, PaymentSlipReadyHandler>()
+        .AddHandler<PaymentOverdue, PaymentOverdueHandler>()
         .AddHandler<EmailConfirmationRequested, EmailConfirmationRequestedHandler>()
         .AddHandler<PasswordResetRequested, PasswordResetRequestedHandler>();
 }
 
 var app = builder.Build();
+
+// Produkcija: migracije su poseban korak pre pokretanja servisa (docker-compose.prod.yml).
+if (args is ["migrate"])
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<NotificationsDbContext>().Database.MigrateAsync();
+    return;
+}
 
 // Provera SMTP podesavanja bez ostatka sistema: salje primer mejla (pozivnicu) i izlazi.
 //   docker compose run --rm notifications.api send-test-email adresa@primer.com

@@ -42,6 +42,16 @@ public sealed class AuthServiceOptions
     public string ServiceAdminToken { get; set; } = string.Empty;
 }
 
+public sealed class PaymentsServiceOptions
+{
+    public const string SectionName = "PaymentsService";
+
+    public string BaseUrl { get; set; } = string.Empty;
+
+    // PAYMENTS_SERVICE_TOKEN u .env, isti kao ServiceAuth:ApiKey na Payments-u.
+    public string ServiceKey { get; set; } = string.Empty;
+}
+
 public sealed class CoursesServiceOptions
 {
     public const string SectionName = "CoursesService";

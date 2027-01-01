@@ -38,9 +38,16 @@ public class PaymentsFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public static Uri? RabbitMqUri => Env("PAYMENTS_TEST_RABBITMQ") is { } v ? new Uri(v) : null;
     public static bool IsConfigured => ConnectionString is not null && RabbitMqUri is not null;
 
-    public FakePricing Pricing { get; } = new();
+    public const string ServiceKey = "payments-tests-service-key-payments-tests-1234";
 
-    private string DbConnection => new NpgsqlConnectionStringBuilder(ConnectionString) { Database = Database }.ConnectionString;
+    public FakePricing Pricing { get; } = new();
+    public FakeUserDirectory Users { get; } = new();
+
+    // Pauza: provera uplata za mejl ne radi, kao kad racun ili servisni kljuc nije podesen.
+    // Podrazumevano ukljucena, da provera ne menja uplate usred testova koji nisu o mejlovima.
+    public volatile bool MailsPaused = true;
+
+    public string DbConnection => new NpgsqlConnectionStringBuilder(ConnectionString) { Database = Database }.ConnectionString;
 
     public async Task InitializeAsync()
     {
@@ -68,6 +75,8 @@ public class PaymentsFactory : WebApplicationFactory<Program>, IAsyncLifetime
         Environment.SetEnvironmentVariable("RabbitMq__MaxDeliveryAttempts", "3");
         Environment.SetEnvironmentVariable("Payments__Issuer__IntervalSeconds", "1");
         Environment.SetEnvironmentVariable("Payments__Receiver__Account", TestAccount);
+        Environment.SetEnvironmentVariable("Payments__Mails__IntervalSeconds", "1");
+        Environment.SetEnvironmentVariable("ServiceAuth__ApiKey", ServiceKey);
 
         await using (var bus = await TestBus.ConnectAsync())
         {
@@ -89,16 +98,41 @@ public class PaymentsFactory : WebApplicationFactory<Program>, IAsyncLifetime
         {
             services.RemoveAll<ICoursePricing>();
             services.AddSingleton<ICoursePricing>(Pricing);
+            services.RemoveAll<IUserDirectory>();
+            services.AddSingleton<IUserDirectory>(Users);
+            services.RemoveAll<ISlipAvailability>();
+            services.AddSingleton<ISlipAvailability>(new PausableSlips(this));
         });
     }
 
     public async Task ResetAsync()
     {
         Pricing.Clear();
+        Users.Clear();
+        MailsPaused = true;
         if (!IsConfigured) return;
+        await ExecuteSqlAsync("TRUNCATE TABLE payments, payment_plans, group_schedules, promotions, outbox_messages, audit_entries CASCADE");
+    }
+
+    public async Task<string> CreateDatabaseAsync(string name)
+    {
+        await DropDatabaseAsync(name);
+        await ExecuteSqlAsync($"CREATE DATABASE {name}");
+        return new NpgsqlConnectionStringBuilder(ConnectionString) { Database = name }.ConnectionString;
+    }
+
+    public Task DropDatabaseAsync(string name) => ExecuteSqlAsync($"DROP DATABASE IF EXISTS {name} WITH (FORCE)");
+
+    public async Task<int> ExecuteSqlAsync(string sql)
+    {
         await using var connection = new NpgsqlConnection(DbConnection);
         await connection.OpenAsync();
-        await new NpgsqlCommand("TRUNCATE TABLE payments, payment_plans, group_schedules CASCADE", connection).ExecuteNonQueryAsync();
+        return await new NpgsqlCommand(sql, connection).ExecuteNonQueryAsync();
+    }
+
+    private sealed class PausableSlips(PaymentsFactory factory) : ISlipAvailability
+    {
+        public bool Available => !factory.MailsPaused;
     }
 
     public T WithDb<T>(Func<PaymentDbContext, T> action)
@@ -190,6 +224,19 @@ public sealed class FakePricing : ICoursePricing
         if (Unavailable) throw new CoursePricingUnavailableException("Courses is down (test).");
         return Task.FromResult(_prices.TryGetValue(courseId, out var p) ? p : null);
     }
+}
+
+// Auth zamena: poznati kontakti; nepoznat ili "Auth ne radi" = null.
+public sealed class FakeUserDirectory : IUserDirectory
+{
+    private readonly ConcurrentDictionary<Guid, UserContact> _users = new();
+
+    public void Add(Guid id, string name) => _users[id] = new UserContact(name, $"{id:N}@test.local", "0641234567");
+    public void Clear() => _users.Clear();
+
+    public Task<IReadOnlyDictionary<Guid, UserContact>> GetAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, UserContact>>(
+            _users.Where(u => userIds.Contains(u.Key)).ToDictionary(u => u.Key, u => u.Value));
 }
 
 public sealed class TestBus : IAsyncDisposable

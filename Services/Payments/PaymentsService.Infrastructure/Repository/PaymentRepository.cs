@@ -31,6 +31,22 @@ public class PaymentRepository : RepositoryBase<Payment>, IPaymentRepository, IP
             p.ProductType == productType &&
             p.Status == PaymentStatus.Pending);
 
+    public Task<List<OverduePayment>> GetOverdueAsync(
+        DateTime now, Guid? courseId, Guid? groupId, CancellationToken cancellationToken)
+    {
+        var query = from payment in _db.Payments.AsNoTracking()
+            join plan in _db.PaymentPlans on payment.PlanId equals plan.Id
+            where payment.Status == PaymentStatus.Pending && payment.DueAt < now
+            select new { payment, plan.GroupId };
+        if (courseId is { } course) query = query.Where(x => x.payment.CourseId == course);
+        if (groupId is { } group) query = query.Where(x => x.GroupId == group);
+        return query.OrderBy(x => x.payment.DueAt)
+            .Select(x => new OverduePayment(x.payment, x.GroupId)).ToListAsync(cancellationToken);
+    }
+
+    public Task<Guid?> GetPlanIdAsync(Guid paymentId, CancellationToken cancellationToken) =>
+        _db.Payments.AsNoTracking().Where(p => p.Id == paymentId).Select(p => p.PlanId).FirstOrDefaultAsync(cancellationToken);
+
     public Task<List<Payment>> GetByPlanAsync(Guid planId, CancellationToken cancellationToken) =>
         _db.Payments.Where(p => p.PlanId == planId).ToListAsync(cancellationToken);
 

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PaymentsService.Application.Interfaces;
 using PaymentsService.Domain.Plans;
+using PaymentsService.Domain.Promotions;
 using PaymentsService.Domain.ValueObjects;
 
 namespace PaymentsService.Application.Plans;
@@ -19,6 +20,7 @@ public sealed class IssueAwaitingPlansHandler
     private readonly IGroupScheduleRepository _schedules;
     private readonly IPaymentRepository _payments;
     private readonly ICoursePricing _pricing;
+    private readonly IPromotionRepository _promotions;
     private readonly ScheduleRules _rules;
     private readonly ILogger<IssueAwaitingPlansHandler> _logger;
 
@@ -27,6 +29,7 @@ public sealed class IssueAwaitingPlansHandler
         IGroupScheduleRepository schedules,
         IPaymentRepository payments,
         ICoursePricing pricing,
+        IPromotionRepository promotions,
         IOptions<ScheduleRules> rules,
         ILogger<IssueAwaitingPlansHandler> logger)
     {
@@ -34,6 +37,7 @@ public sealed class IssueAwaitingPlansHandler
         _schedules = schedules;
         _payments = payments;
         _pricing = pricing;
+        _promotions = promotions;
         _rules = rules.Value;
         _logger = logger;
     }
@@ -41,6 +45,10 @@ public sealed class IssueAwaitingPlansHandler
     public async Task<IssueResult> Handle(CancellationToken cancellationToken)
     {
         var ids = await _plans.GetAwaitingPriceIdsAsync(cancellationToken);
+        if (ids.Count == 0)
+            return new IssueResult(0, 0, PricingUnavailable: false);
+
+        var promotions = await _promotions.GetAllAsync(cancellationToken);
         var prices = new Dictionary<Guid, CoursePrices?>();
         var waitingReasons = new Dictionary<string, int>();
         var issued = 0;
@@ -66,7 +74,8 @@ public sealed class IssueAwaitingPlansHandler
                 prices[plan.CourseId] = coursePrices;
             }
 
-            var price = coursePrices?.ForEnrollmentType(plan.EnrollmentType);
+            var type = Enum.Parse<PriceType>(plan.EnrollmentType);
+            var price = coursePrices?.For(type);
             var schedule = await _schedules.GetAsync(plan.GroupId, cancellationToken);
             var reason = schedule is null ? "no first lesson date"
                 : price is not > 0 ? "course price is not set"
@@ -80,7 +89,10 @@ public sealed class IssueAwaitingPlansHandler
 
             try
             {
-                foreach (var payment in plan.Issue(price!.Value, coursePrices!.Currency, schedule!.FirstLessonAt, _rules, DateTime.UtcNow))
+                // Akcija iz trenutka upisa: kasna potvrda grupe ili kasna cena ne oduzimaju popust.
+                var final = DiscountedPrice.Calculate(price!.Value, plan.CourseId, type, promotions, plan.PromotionAt);
+                foreach (var payment in plan.Issue(final.ListPrice, coursePrices!.Currency, schedule!.FirstLessonAt, _rules,
+                             DateTime.UtcNow, final.Discount))
                     await _payments.AddAsync(payment);
 
                 await _plans.SaveChangesAsync();

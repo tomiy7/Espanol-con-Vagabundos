@@ -29,6 +29,7 @@ node_modules/
 # Secrets
 .env
 *.env.local
+.env.prod
 
 # .NET build outputs
 bin/

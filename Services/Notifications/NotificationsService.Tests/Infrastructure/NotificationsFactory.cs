@@ -11,7 +11,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using NotificationsService.API.Data;
+using NotificationsService.API.Payments;
 using NotificationsService.API.Recipients;
+using NotificationsService.API.Templates;
 using RabbitMQ.Client;
 
 namespace NotificationsService.Tests.Infrastructure;
@@ -39,6 +41,7 @@ public class NotificationsFactory : WebApplicationFactory<Program>, IAsyncLifeti
 
     public FakeUsers Users { get; } = new();
     public FakeCourses Courses { get; } = new();
+    public FakePayments Payments { get; } = new();
     public Mailpit Mail { get; } = new();
 
     public async Task InitializeAsync()
@@ -90,6 +93,8 @@ public class NotificationsFactory : WebApplicationFactory<Program>, IAsyncLifeti
             services.RemoveAll<ICourseDirectory>();
             services.AddSingleton<IUserDirectory>(Users);
             services.AddSingleton<ICourseDirectory>(Courses);
+            services.RemoveAll<IPaymentSlipClient>();
+            services.AddSingleton<IPaymentSlipClient>(Payments);
         });
     }
 
@@ -102,6 +107,7 @@ public class NotificationsFactory : WebApplicationFactory<Program>, IAsyncLifeti
         await Mail.ClearAsync();
         Users.Clear();
         Courses.Clear();
+        Payments.Clear();
     }
 
     public List<SentNotification> Sent()
@@ -190,6 +196,40 @@ public sealed class FakeCourses : ICourseDirectory
         Task.FromResult(_courses.TryGetValue(courseId, out var name) ? name : null);
 }
 
+// Payments zamena: uplatnice na cekanju; ostale (placene, ponistene) nemaju uplatnicu.
+public sealed class FakePayments : IPaymentSlipClient
+{
+    public static readonly byte[] Pdf = Encoding.ASCII.GetBytes("%PDF-1.7 test uplatnica");
+    private readonly ConcurrentDictionary<Guid, PaymentSlipInfo> _pending = new();
+    private int _failures;
+
+    public List<string> PayerNames { get; } = [];
+
+    public Guid AddPending(decimal amount = 8000)
+    {
+        var id = Guid.NewGuid();
+        _pending[id] = new PaymentSlipInfo(amount, "RSD", new DateTime(2027, 1, 27, 17, 0, 0, DateTimeKind.Utc),
+            "Vagabundos", "260005601001611379", "97", "11261230123456789", "Kurs španskog jezika");
+        return id;
+    }
+
+    public void FailNext(int times) => _failures = times;
+
+    public void Clear()
+    {
+        _pending.Clear();
+        PayerNames.Clear();
+        _failures = 0;
+    }
+
+    public Task<PaymentSlip?> GetAsync(Guid paymentId, string payerName, CancellationToken cancellationToken)
+    {
+        if (Interlocked.Decrement(ref _failures) >= 0) throw new HttpRequestException("Payments is down (test).");
+        PayerNames.Add(payerName);
+        return Task.FromResult(_pending.TryGetValue(paymentId, out var info) ? new PaymentSlip(info, Pdf) : null);
+    }
+}
+
 // Mailpit HTTP API: lista primljenih mejlova i njihov sadrzaj.
 public sealed class Mailpit
 {
@@ -216,6 +256,16 @@ public sealed class Mailpit
                 root.GetProperty("Text").GetString() ?? "",
                 root.GetProperty("HTML").GetString() ?? ""));
         }
+        return result;
+    }
+
+    public async Task<List<(string FileName, string ContentType, byte[] Content)>> AttachmentsAsync(string mailId)
+    {
+        using var full = JsonDocument.Parse(await _http.GetStringAsync(Api($"/api/v1/message/{mailId}")));
+        var result = new List<(string, string, byte[])>();
+        foreach (var part in full.RootElement.GetProperty("Attachments").EnumerateArray())
+            result.Add((part.GetProperty("FileName").GetString()!, part.GetProperty("ContentType").GetString()!,
+                await _http.GetByteArrayAsync(Api($"/api/v1/message/{mailId}/part/{part.GetProperty("PartID").GetString()}"))));
         return result;
     }
 

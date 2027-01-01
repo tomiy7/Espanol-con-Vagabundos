@@ -139,14 +139,14 @@ public class EnrollmentTests
     }
 
     [Fact]
-    public void Frozen_and_cancelled_enrollments_grant_no_access()
+    public void Frozen_enrollment_keeps_access_and_a_cancelled_one_does_not()
     {
         var frozen = NewActive();
         frozen.Freeze(Guid.NewGuid(), T0.AddDays(1));
         var cancelled = NewActive();
         cancelled.Cancel();
 
-        Assert.False(frozen.GrantsAccess(DateTime.UtcNow, 30));
+        Assert.True(frozen.GrantsAccess(DateTime.UtcNow, 30));
         Assert.False(cancelled.GrantsAccess(DateTime.UtcNow, 30));
         Assert.Null(cancelled.AccessUntil(30));
     }

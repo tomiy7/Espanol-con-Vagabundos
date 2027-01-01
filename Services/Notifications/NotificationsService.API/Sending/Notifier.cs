@@ -34,9 +34,18 @@ public sealed class Notifier
         _logger = logger;
     }
 
-    public async Task NotifyAsync(
+    public Task NotifyAsync(
         IntegrationEvent integrationEvent, Guid recipientUserId, string template,
         Func<UserContact, EmailMessage> compose, CancellationToken cancellationToken,
+        UserContact? knownContact = null) =>
+        NotifyAsync(integrationEvent, recipientUserId, template,
+            (contact, _) => Task.FromResult<EmailMessage?>(compose(contact)), cancellationToken, knownContact);
+
+    // Sadrzaj koji tek treba preuzeti (npr. uplatnica). null = mejl vise nije potreban -> "Skipped";
+    // izuzetak = isto kao neuspelo slanje (poruka se ponavlja).
+    public async Task NotifyAsync(
+        IntegrationEvent integrationEvent, Guid recipientUserId, string template,
+        Func<UserContact, CancellationToken, Task<EmailMessage?>> compose, CancellationToken cancellationToken,
         UserContact? knownContact = null)
     {
         var record = await _db.SentNotifications.SingleOrDefaultAsync(n =>
@@ -92,7 +101,17 @@ public sealed class Notifier
         record.Attempts++;
         try
         {
-            await _sender.SendAsync(contact.Email, contact.FullName, compose(contact), cancellationToken);
+            if (await compose(contact, cancellationToken) is not { } message)
+            {
+                record.Status = NotificationStatus.Skipped;
+                record.Error = "No longer needed.";
+                await _db.SaveChangesAsync(CancellationToken.None);
+                _logger.LogInformation("{Template} for event {EventId} is no longer needed, skipping.",
+                    template, integrationEvent.EventId);
+                return;
+            }
+
+            await _sender.SendAsync(contact.Email, contact.FullName, message, cancellationToken);
         }
         catch (EmailRecipientRejectedException e)
         {

@@ -46,7 +46,7 @@ public class Course
     public string Level { get; set; } = string.Empty;
     
     [Column("duration_weeks")]
-    public int DurationWeeks { get; set; }
+    public int? DurationWeeks { get; set; }
     
     [Column("thumbnail")]
     public Guid? Thumbnail { get; set; }

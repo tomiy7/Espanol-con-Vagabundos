@@ -23,7 +23,7 @@ public class PaymentPlan : AggregateRoot
     public PlanKind Kind { get; private set; }
     public PlanStatus Status { get; private set; }
 
-    // Iznos se zakljucava pri izdavanju: redovna cena, popust (akcije stizu kasnije) i ukupno.
+    // Iznos se zakljucava pri izdavanju: redovna cena, popust (akcija) i ukupno.
     public string? Currency { get; private set; }
     public decimal? ListPrice { get; private set; }
     public decimal Discount { get; private set; }
@@ -37,13 +37,21 @@ public class PaymentPlan : AggregateRoot
     public string? ReviewResolution { get; private set; }
 
     public DateTime CreatedAt { get; private set; }
+
+    // Kad se ucenik upisao na kurs; nepoznato za planove nastale pre ovog polja.
+    public DateTime? EnrolledAt { get; private set; }
+
+    // Trenutak po kom se bira akcija.
+    public DateTime PromotionAt => EnrolledAt ?? CreatedAt;
+
     public DateTime? IssuedAt { get; private set; }
     public DateTime? CancelledAt { get; private set; }
 
     private PaymentPlan() { }
 
     public static PaymentPlan Create(
-        Guid enrollmentId, Guid groupId, Guid userId, Guid courseId, string enrollmentType, PlanKind kind, DateTime now)
+        Guid enrollmentId, Guid groupId, Guid userId, Guid courseId, string enrollmentType, PlanKind kind, DateTime now,
+        DateTime? enrolledAt = null)
     {
         if (enrollmentId == Guid.Empty || groupId == Guid.Empty || userId == Guid.Empty || courseId == Guid.Empty)
             throw new PaymentsDomainException("Enrollment, group, user and course are required.");
@@ -64,13 +72,14 @@ public class PaymentPlan : AggregateRoot
             EnrollmentType = enrollmentType,
             Kind = kind,
             Status = PlanStatus.AwaitingPrice,
-            CreatedAt = now
+            CreatedAt = now,
+            EnrolledAt = enrolledAt
         };
     }
 
     // Izdaje uplate kad je cena poznata. Vraca nove uplate (handler ih upisuje).
     public IReadOnlyList<Payment> Issue(
-        decimal listPrice, string currency, DateTime firstLessonAt, ScheduleRules rules, DateTime now)
+        decimal listPrice, string currency, DateTime firstLessonAt, ScheduleRules rules, DateTime now, decimal discount = 0)
     {
         if (Status != PlanStatus.AwaitingPrice)
             throw new PaymentsDomainException($"Plan cannot be issued in status {Status}.");
@@ -83,12 +92,16 @@ public class PaymentPlan : AggregateRoot
 
         // Uplatnice su u celim dinarima, pa se i cena zaokruzuje jednom, ovde.
         var price = decimal.Round(listPrice, 0, MidpointRounding.AwayFromZero);
-        var installments = PaymentSchedule.Calculate(price, Kind, firstLessonAt, now, rules);
+        if (discount < 0 || (discount > 0 && discount >= price))
+            throw new PaymentsDomainException("Discount must be lower than the course price.");
+
+        var total = price - discount;
+        var installments = PaymentSchedule.Calculate(total, Kind, firstLessonAt, now, rules);
 
         // Stanje se menja tek kad je raspored izracunat - greska ne ostavlja poluizdat plan.
         ListPrice = price;
-        Discount = 0;
-        Total = price;
+        Discount = discount;
+        Total = total;
         Currency = currency;
         IssuedAt = now;
         Status = PlanStatus.Issued;
@@ -125,6 +138,90 @@ public class PaymentPlan : AggregateRoot
             payment.Cancel();
 
         return CreatePayments(firstLessonAt, rules, now);
+    }
+
+    public const int MaxReissueDueDays = 365;
+
+    // Osoblje izdaje ratu ponovo (istekla, ponistena, izgubljena): isti iznos i redni broj, nov
+    // poziv na broj, a stara neplacena uplatnica se ponistava. Moze samo za poslednju uplatnicu te
+    // rate, pa se posle promene nacina placanja ne vracaju iznosi koji vise ne vaze.
+    public Payment Reissue(
+        Payment payment, IReadOnlyList<Payment> payments, DateTime? dueAt, ScheduleRules rules, DateTime now)
+    {
+        if (payment.PlanId != Id || payment.InstallmentNumber is not { } number)
+            throw new PaymentsDomainException("Payment does not belong to this plan.");
+
+        if (Status != PlanStatus.Issued)
+            throw new PaymentsDomainException("Payments can be reissued only for an active plan.");
+
+        if (payment.Status == PaymentStatus.Completed)
+            throw new PaymentsDomainException("Payment is already confirmed.");
+
+        var others = payments.Where(p => p.Id != payment.Id).ToList();
+        var valid = others.Where(p => p.Status is PaymentStatus.Pending or PaymentStatus.Completed).ToList();
+        if (valid.Any(p => p.InstallmentNumber == number))
+            throw new PaymentsDomainException("This installment already has a valid payment.");
+
+        if ((Kind == PlanKind.Full && number != 1)
+            || others.Any(p => p.InstallmentNumber == number && p.CreatedAt > payment.CreatedAt))
+            throw new PaymentsDomainException("Only the latest payment slip of an installment can be reissued.");
+
+        if (valid.Sum(p => p.Amount.Amount) + payment.Amount.Amount > Total)
+            throw new PaymentsDomainException("Reissuing this payment would exceed the plan total.");
+
+        if (dueAt is { } chosen && (chosen <= now || chosen > now.AddDays(MaxReissueDueDays)))
+            throw new PaymentsDomainException($"The deadline must be in the future, at most {MaxReissueDueDays} days from now.");
+
+        var earliest = now.AddDays(rules.MinDaysToPay);
+        var due = dueAt ?? (payment.DueAt > earliest ? payment.DueAt.Value : earliest);
+
+        if (payment.Status == PaymentStatus.Pending)
+            payment.Cancel();
+
+        return Payment.ForInstallment(this, new Installment(number, payment.Amount.Amount, due), now,
+            dueAtFixed: dueAt is not null || payment.DueAtFixed);
+    }
+
+    // Novac je stigao po uplatnici koja je vec bila ponistena, a ucenik mozda ima novu. Uplate
+    // koje bi se sada placale dvaput se ponistavaju: nova uplatnica iste rate i sve preko ukupnog
+    // iznosa. Ako je placen samo deo onoga sto je ponisteno (stara rata, a nova je za ceo iznos),
+    // vraca uplatu za ostatak. Plan ide na pregled, pa se do odluke nista ne salje uceniku.
+    public Payment? AcceptLatePayment(Payment paid, IReadOnlyList<Payment> payments, DateTime now)
+    {
+        if (paid.PlanId != Id || !paid.IsCompleted)
+            throw new PaymentsDomainException("Only a confirmed payment of this plan can be accepted.");
+
+        FlagForReview("A cancelled payment slip was paid");
+        if (Status != PlanStatus.Issued)
+            return null;
+
+        var others = payments.Where(p => p.Id != paid.Id).ToList();
+        var completed = paid.Amount.Amount + others.Where(p => p.IsCompleted).Sum(p => p.Amount.Amount);
+        var pending = others.Where(p => p.Status == PaymentStatus.Pending)
+            .OrderByDescending(p => p.InstallmentNumber == paid.InstallmentNumber)
+            .ThenByDescending(p => p.InstallmentNumber).ToList();
+
+        var owed = pending.Sum(p => p.Amount.Amount);
+        var cancelled = new List<Payment>();
+        foreach (var payment in pending)
+        {
+            if (payment.InstallmentNumber != paid.InstallmentNumber && completed + owed <= Total)
+                continue;
+
+            payment.Cancel();
+            owed -= payment.Amount.Amount;
+            cancelled.Add(payment);
+        }
+
+        var rest = Math.Min(cancelled.Sum(p => p.Amount.Amount) - paid.Amount.Amount, Total!.Value - completed - owed);
+        if (rest <= 0)
+            return null;
+
+        // Placeno je u delovima, ma sta da je bilo izabrano.
+        Kind = PlanKind.Installments;
+        var replaced = cancelled[0];
+        return Payment.ForInstallment(
+            this, new Installment(paid.InstallmentNumber == 1 ? 2 : 1, rest, replaced.DueAt!.Value), now, replaced.DueAtFixed);
     }
 
     // Ucenik je premesten u drugu grupu istog kursa. Iznos, uplate i poziv na broj ostaju isti;

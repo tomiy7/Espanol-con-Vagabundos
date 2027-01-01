@@ -12,6 +12,7 @@ using GroupsService.Application.Commands.JoinGroup;
 using GroupsService.Application.Interfaces;
 using GroupsService.Application.Queries.CheckAccess;
 using GroupsService.Application.Queries.GetEnrollmentById;
+using GroupsService.Application.Queries.GetFrozenEnrollments;
 using GroupsService.Application.Queries.GetMyEnrollments;
 
 namespace GroupsService.API.Controllers;
@@ -30,6 +31,7 @@ public class EnrollmentsController : ApiControllerBase
     private readonly GetEnrollmentByIdHandler _getById;
     private readonly GetMyEnrollmentsHandler _getMine;
     private readonly CheckAccessHandler _checkAccess;
+    private readonly GetFrozenEnrollmentsHandler _getFrozen;
     private readonly ChangePaymentPlanHandler _changePaymentPlan;
     private readonly IAuditLog _audit;
 
@@ -43,6 +45,7 @@ public class EnrollmentsController : ApiControllerBase
         GetEnrollmentByIdHandler getById,
         GetMyEnrollmentsHandler getMine,
         CheckAccessHandler checkAccess,
+        GetFrozenEnrollmentsHandler getFrozen,
         ChangePaymentPlanHandler changePaymentPlan,
         IAuditLog audit)
     {
@@ -55,6 +58,7 @@ public class EnrollmentsController : ApiControllerBase
         _getById = getById;
         _getMine = getMine;
         _checkAccess = checkAccess;
+        _getFrozen = getFrozen;
         _changePaymentPlan = changePaymentPlan;
         _audit = audit;
     }
@@ -132,6 +136,14 @@ public class EnrollmentsController : ApiControllerBase
 
         return Ok(await _checkAccess.Handle(new CheckAccessQuery(CurrentUserId, courseId)));
     }
+
+    // Ko je zamrznut i koliko dugo. Sistem nista ne radi sam kad rok istekne: odlucuje osoblje.
+    [HttpGet("frozen")]
+    [Authorize(Roles = Roles.Staff)]
+    [ProducesResponseType<List<FrozenEnrollmentDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetFrozen(CancellationToken cancellationToken) =>
+        Ok(await _getFrozen.Handle(cancellationToken));
 
     // Ucenik otkazuje svoj upis; osoblje moze i tudji (izbacivanje iz grupe).
     [HttpPost("{enrollmentId:guid}/cancel")]

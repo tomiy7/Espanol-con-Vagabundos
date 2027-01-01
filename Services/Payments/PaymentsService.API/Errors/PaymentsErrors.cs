@@ -23,12 +23,15 @@ public static class ErrorCodes
     public const string InvalidPayment = "INVALID_PAYMENT";
     public const string CannotConfirm = "CANNOT_CONFIRM";
     public const string CannotCancel = "CANNOT_CANCEL";
+    public const string CannotReissue = "CANNOT_REISSUE";
     public const string CannotChangePlan = "CANNOT_CHANGE_PLAN";
     public const string PlanHasPayments = "PLAN_HAS_PAYMENTS";
     public const string CannotResolveReview = "CANNOT_RESOLVE_REVIEW";
     public const string AlreadyOwned = "ALREADY_OWNED";
     public const string CoursePaymentIsAutomatic = "COURSE_PAYMENT_IS_AUTOMATIC";
     public const string PricingUnavailable = "PRICING_UNAVAILABLE";
+    public const string InvalidPromotion = "INVALID_PROMOTION";
+    public const string CannotEndPromotion = "CANNOT_END_PROMOTION";
     public const string NoSlip = "NO_PAYMENT_SLIP";
     public const string ReceiverNotConfigured = "PAYMENT_SLIPS_UNAVAILABLE";
 

@@ -4,11 +4,13 @@ on:
   push:
     paths:
       - "Services/Courses/**"
+      - "BuildingBlocks/**"
       - "docker-compose*.yml"
       - ".github/workflows/courses.yml"
   pull_request:
     paths:
       - "Services/Courses/**"
+      - "BuildingBlocks/**"
       - "docker-compose*.yml"
       - ".github/workflows/courses.yml"
 
@@ -51,6 +53,7 @@ jobs:
     env:
       DB_PASSWORD: ci-only-password
       JWT_SECRET: ci-only-jwt-secret-ci-only-jwt-secret-1234
+      RABBITMQ_PASSWORD: ci-only-password
     steps:
       - uses: actions/checkout@v4
       - name: Start courses.api (with coursesdb)
@@ -64,7 +67,7 @@ jobs:
           echo "courses.api did not become healthy" && exit 1
       - name: Logs on failure
         if: failure()
-        run: docker compose logs coursesdb courses.api
+        run: docker compose logs coursesdb rabbitmq courses.api
       - name: Tear down
         if: always()
         run: docker compose down -v

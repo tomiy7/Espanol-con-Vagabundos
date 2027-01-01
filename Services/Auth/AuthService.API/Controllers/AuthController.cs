@@ -5,6 +5,7 @@ using AuthService.API.Repositories;
 using AuthService.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace AuthService.API.Controllers;
 
@@ -38,6 +39,7 @@ public class AuthController : ControllerBase
     // Nalog se pravi nepotvrdjen i salje se mejl sa linkom za potvrdu. Tokeni (prijava)
     // se dobijaju tek posle potvrde: POST /auth/confirm-email.
     [HttpPost("register")]
+    [EnableRateLimiting(PublicAccountRateLimit.Policy)]
     [ProducesResponseType(
         typeof(RegisterResponseDto),
         StatusCodes.Status201Created
@@ -155,6 +157,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("login")]
+    [EnableRateLimiting(PublicAccountRateLimit.Policy)]
     [ProducesResponseType(
         typeof(AuthResponseDto),
         StatusCodes.Status200OK
@@ -238,6 +241,7 @@ public class AuthController : ControllerBase
 
     // Link iz mejla posle registracije. Uspeh = korisnik je odmah prijavljen (isti odgovor kao login).
     [HttpPost("confirm-email")]
+    [EnableRateLimiting(PublicAccountRateLimit.Policy)]
     [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ErrorResponseDto), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> ConfirmEmailAsync(TokenRequestDto request)
@@ -273,6 +277,7 @@ public class AuthController : ControllerBase
 
     // Ponovno slanje mejla za potvrdu. Uvek 200 (ne otkriva da li nalog postoji).
     [HttpPost("resend-confirmation")]
+    [EnableRateLimiting(PublicAccountRateLimit.Policy)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> ResendConfirmationAsync(EmailRequestDto request)
     {
@@ -289,6 +294,7 @@ public class AuthController : ControllerBase
 
     // Zaboravljena lozinka. Uvek 200 (ne otkriva da li nalog postoji).
     [HttpPost("forgot-password")]
+    [EnableRateLimiting(PublicAccountRateLimit.Policy)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> ForgotPasswordAsync(EmailRequestDto request)
     {
@@ -306,6 +312,7 @@ public class AuthController : ControllerBase
     // Nova lozinka preko linka iz mejla. Odjavljuje sve uredjaje (brise refresh tokene)
     // i potvrdjuje mejl (korisnik je pokazao da ima pristup sanducetu).
     [HttpPost("reset-password")]
+    [EnableRateLimiting(PublicAccountRateLimit.Policy)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ErrorResponseDto), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> ResetPasswordAsync(ResetPasswordRequestDto request)

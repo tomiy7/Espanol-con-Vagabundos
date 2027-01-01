@@ -30,11 +30,11 @@ public class CheckAccessHandler
         // napredak i stavlja ga u CourseCompleted event.
         var enrollments = await _repository.GetByUserIdAsync(query.UserId);
 
-        // Aktivan upis ima prednost nad zavrsenim (npr. ucenik ponovo slusa isti kurs).
+        // Aktivan (ili zamrznut) upis ima prednost nad zavrsenim (npr. ucenik ponovo slusa isti kurs).
         var now = DateTime.UtcNow;
         var granting = enrollments
             .Where(e => e.CourseId == query.CourseId && e.GrantsAccess(now, _options.CompletedAccessDays))
-            .OrderBy(e => e.Status == EnrollmentStatus.Active ? 0 : 1)
+            .OrderBy(e => e.Status == EnrollmentStatus.Completed ? 1 : 0)
             .FirstOrDefault();
         if (granting is null)
             return new CheckAccessResult(false);
@@ -42,13 +42,19 @@ public class CheckAccessHandler
         // Zavrsen kurs: otkljucano je ono sto je bilo otkljucano u trenutku zavrsetka
         // (zavrsni test se otvara tek posle svih lekcija, pa je to ceo kurs).
         var unlocked = 0;
+        var week = 0;
         if (granting.GroupId.HasValue)
         {
             var group = await _groupRepository.GetByIdAsync(granting.GroupId.Value);
             if (group?.UnlockStartsAt is { } unlockStartsAt)
-                unlocked = granting.UnlockedLessons(unlockStartsAt, _options.LessonsPerWeek, granting.CompletedAt ?? now);
+            {
+                var asOf = granting.CompletedAt ?? now;
+                unlocked = granting.UnlockedLessons(unlockStartsAt, _options.LessonsPerWeek, asOf);
+                week = granting.CourseWeek(unlockStartsAt, asOf);
+            }
         }
 
-        return new CheckAccessResult(true, granting.Id, unlocked, granting.AccessUntil(_options.CompletedAccessDays));
+        return new CheckAccessResult(true, granting.Id, unlocked, granting.AccessUntil(_options.CompletedAccessDays),
+            granting.Status, week);
     }
 }

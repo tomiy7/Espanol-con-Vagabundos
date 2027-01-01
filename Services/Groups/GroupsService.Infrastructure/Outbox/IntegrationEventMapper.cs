@@ -50,7 +50,10 @@ public static class IntegrationEventMapper
         (Group g, DomainEvents.MemberMoved e) => new Contracts.MemberMoved(
             e.EnrollmentId, e.UserId, g.CourseId, e.FromGroupId, g.Id,
             g.Members.Single(m => m.EnrollmentId == e.EnrollmentId).PaymentPlan.ToString(),
-            g.ConfirmedAt.HasValue ? g.PlannedStartAt : null, Slots(g)),
+            g.ConfirmedAt.HasValue ? g.PlannedStartAt : null, Slots(g))
+        {
+            EnrolledAt = g.Members.Single(m => m.EnrollmentId == e.EnrollmentId).JoinedAt
+        },
 
         (Group g, DomainEvents.PaymentPlanChosen e) => new Contracts.PaymentPlanChosen(
             g.Id, e.EnrollmentId, e.UserId, e.PaymentPlan.ToString()),
@@ -95,5 +98,5 @@ public static class IntegrationEventMapper
     private static List<Contracts.GroupMemberInfo> Members(Group g) => g.Members.Select(Member).ToList();
 
     private static Contracts.GroupMemberInfo Member(GroupsService.Domain.ValueObjects.GroupMember m) =>
-        new(m.EnrollmentId, m.UserId) { PaymentPlan = m.PaymentPlan.ToString() };
+        new(m.EnrollmentId, m.UserId) { PaymentPlan = m.PaymentPlan.ToString(), EnrolledAt = m.JoinedAt };
 }

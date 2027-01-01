@@ -114,6 +114,28 @@ public class MoveMemberTests(ApiFactory factory) : ApiTestBase(factory)
         Assert.True(events.IndexOf(confirmed) < events.IndexOf(moved)); // Payments racuna na ovaj redosled
     }
 
+    // Payments po vremenu upisa bira akciju, pa ga premestanje ne sme pomeriti.
+    [IntegrationFact]
+    public async Task Moved_member_keeps_the_enrollment_time()
+    {
+        var (from, members) = await GroupOf(4, 18);
+        var (to, others) = await GroupOf(2, 9, FirstLesson);
+        await Factory.ExecuteSqlAsync(
+            $"UPDATE group_members SET joined_at = now() - interval '10 days' WHERE enrollment_id = '{members[0].Enrollment}'");
+        ClearEvents();
+
+        await AssertStatus(HttpStatusCode.NoContent, await Move(from, members[0].Enrollment, to));
+
+        var (enrolled, now) = (DateTime.UtcNow.AddDays(-10), DateTime.UtcNow);
+        var minute = TimeSpan.FromMinutes(1);
+        var events = Events();
+        Assert.Equal(enrolled, events.Single(e => e.Type == "MemberMoved").Data.GetProperty("enrolledAt").GetDateTime(), minute);
+        var confirmed = events.Single(e => e.Type == "GroupConfirmed").Data.GetProperty("members").EnumerateArray()
+            .ToDictionary(m => m.GetProperty("enrollmentId").GetGuid(), m => m.GetProperty("enrolledAt").GetDateTime());
+        Assert.Equal(enrolled, confirmed[members[0].Enrollment], minute);
+        Assert.Equal(now, confirmed[others[0].Enrollment], minute);
+    }
+
     [IntegrationFact]
     public async Task Unconfirmed_source_that_falls_below_the_minimum_returns_only_its_own_members_to_searching()
     {

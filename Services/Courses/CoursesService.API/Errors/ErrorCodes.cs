@@ -12,7 +12,11 @@ public static class ErrorCodes
 
     public const string CourseNotFound = "COURSE_NOT_FOUND";
     public const string LessonNotFound = "LESSON_NOT_FOUND";
+    public const string SectionNotFound = "SECTION_NOT_FOUND";
     public const string NoCourseAccess = "NO_COURSE_ACCESS";
+    public const string NoEbookAccess = "NO_EBOOK_ACCESS";
+    public const string EbookNotFound = "EBOOK_NOT_FOUND";
+    public const string EbookUnavailable = "EBOOK_UNAVAILABLE";
     public const string LessonLocked = "LESSON_LOCKED";
     public const string AccessCheckUnavailable = "ACCESS_CHECK_UNAVAILABLE";
 

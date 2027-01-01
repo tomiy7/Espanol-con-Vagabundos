@@ -1,18 +1,18 @@
 ﻿using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
 using PaymentsService.API.Constants;
+using PaymentsService.API.Documents;
 using PaymentsService.API.DTOs;
 using PaymentsService.API.Errors;
 using PaymentsService.Application.Commands;
 using PaymentsService.Application.Interfaces;
 using PaymentsService.Application.Plans;
+using PaymentsService.Application.Queries.GetOverduePayments;
 using PaymentsService.Application.Queries.GetPaymentsByCourse;
 using PaymentsService.Application.Queries.GetPendingPayments;
 using PaymentsService.Domain.Enums;
 using PaymentsService.Domain.Plans;
-using PaymentsService.Domain.ValueObjects;
 
 namespace PaymentsService.API.Controllers;
 
@@ -28,9 +28,10 @@ public class PaymentsController : ControllerBase
     private readonly PlanQueries _queries;
     private readonly GetPendingPaymentsHandler _getPending;
     private readonly GetPaymentsByCourseHandler _getByCourse;
-    private readonly IQrCodeGenerator _qr;
-    private readonly IPaymentSlipGenerator _slips;
-    private readonly PaymentReceiverOptions _receiver;
+    private readonly GetOverduePaymentsHandler _getOverdue;
+    private readonly ReissuePaymentHandler _reissue;
+    private readonly IAuditTrail _audit;
+    private readonly PaymentSlips _slips;
     private readonly ILogger<PaymentsController> _logger;
 
     public PaymentsController(
@@ -39,9 +40,10 @@ public class PaymentsController : ControllerBase
         PlanQueries queries,
         GetPendingPaymentsHandler getPending,
         GetPaymentsByCourseHandler getByCourse,
-        IQrCodeGenerator qr,
-        IPaymentSlipGenerator slips,
-        IOptions<PaymentReceiverOptions> receiver,
+        GetOverduePaymentsHandler getOverdue,
+        ReissuePaymentHandler reissue,
+        IAuditTrail audit,
+        PaymentSlips slips,
         ILogger<PaymentsController> logger)
     {
         _commands = commands;
@@ -49,9 +51,10 @@ public class PaymentsController : ControllerBase
         _queries = queries;
         _getPending = getPending;
         _getByCourse = getByCourse;
-        _qr = qr;
+        _getOverdue = getOverdue;
+        _reissue = reissue;
+        _audit = audit;
         _slips = slips;
-        _receiver = receiver.Value;
         _logger = logger;
     }
 
@@ -85,7 +88,7 @@ public class PaymentsController : ControllerBase
         var userId = CurrentUserId;
         var result = await _commands.Handle(new CreateEbookPaymentCommand(userId, courseId, request.PayerName), cancellationToken);
         var payment = result.Payment;
-        var (qr, pdf) = Slip(payment, result.Purpose, PayerName(request.PayerName));
+        var (_, qr, pdf) = _slips.Create(payment, result.Purpose, PayerName(request.PayerName));
 
         _logger.LogInformation("Ebook payment {PaymentId} for user {UserId} (existing: {Existing})",
             payment.Id, userId, result.AlreadyExisted);
@@ -115,24 +118,13 @@ public class PaymentsController : ControllerBase
 
         // Ime uplatioca iz tokena vlasnika; osoblje dobija prazno polje (popunjava se rukom).
         var payerName = slip.Payment.UserId == userId ? PayerName(null) : string.Empty;
-        var (_, pdf) = Slip(slip.Payment, slip.Purpose, payerName);
+        var (_, _, pdf) = _slips.Create(slip.Payment, slip.Purpose, payerName);
         return File(pdf, "application/pdf", $"uplatnica-{slip.Payment.ReferenceNumber}.pdf");
-    }
-
-    private (byte[] Qr, byte[] Pdf) Slip(Domain.Entities.Payment payment, string purpose, string payerName)
-    {
-        var data = new PaymentSlipData(
-            Mod97.NormalizeAccount(_receiver.Account)!, _receiver.Name, _receiver.Address, payerName,
-            payment.Amount.Amount, payment.Amount.Currency, PaymentReceiverOptions.PaymentCode,
-            Domain.Entities.Payment.ReferenceModel, payment.ReferenceNumber, purpose, payment.DueAt,
-            _receiver.Pib, _receiver.RegistrationNumber);
-        var qr = _qr.GenerateIpsQrCode(data);
-        return (qr, _slips.GeneratePaymentSlipPdf(data, qr));
     }
 
     // Bez racuna primaoca uplatnica nema smisla (QR ne bi radio).
     private ObjectResult? ReceiverNotConfigured() =>
-        Mod97.NormalizeAccount(_receiver.Account) is null
+        !_slips.ReceiverConfigured
             ? Problem(StatusCodes.Status503ServiceUnavailable, ErrorCodes.ReceiverNotConfigured,
                 "Payment slips are not available right now.")
             : null;
@@ -148,6 +140,12 @@ public class PaymentsController : ControllerBase
     public async Task<IActionResult> GetMyPayments(CancellationToken cancellationToken) =>
         Ok(await _queries.MyPayments(CurrentUserId, cancellationToken));
 
+    // Da li korisnik sme da preuzme e-knjigu kursa. Pita Courses, sa korisnikovim tokenom.
+    [HttpGet("ebook-access")]
+    [ProducesResponseType<EbookAccessResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetEbookAccess([FromQuery] Guid courseId, CancellationToken cancellationToken) =>
+        Ok(new EbookAccessResponse(await _queries.HasEbookAccess(CurrentUserId, courseId, cancellationToken)));
+
     // Planovi placanja kursa (i oni koji jos cekaju cenu).
     [HttpGet("plans/mine")]
     [ProducesResponseType<List<PlanDto>>(StatusCodes.Status200OK)]
@@ -161,7 +159,8 @@ public class PaymentsController : ControllerBase
     public async Task<IActionResult> GetPlans(
         [FromQuery] PlanStatus? status, [FromQuery] Guid? courseId, [FromQuery] Guid? groupId,
         [FromQuery] bool? needsReview, [FromQuery] bool overdue = false, CancellationToken cancellationToken = default) =>
-        Ok(await _queries.Search(new PlanFilter(status, courseId, groupId, needsReview), overdue, cancellationToken));
+        Ok(await _queries.Search(new PlanFilter(
+            status, courseId, groupId, needsReview, OverdueAt: overdue ? DateTime.UtcNow : null), cancellationToken));
 
     // Odjednom <-> rate posle potvrde grupe, dok nista nije placeno.
     [HttpPut("plans/{planId:guid}/kind")]
@@ -213,6 +212,38 @@ public class PaymentsController : ControllerBase
         return NoContent();
     }
 
+    // Nova uplatnica umesto istekle ili ponistene: isti iznos i rata, nov poziv na broj.
+    [HttpPost("{paymentId:guid}/reissue")]
+    [Authorize(Roles = Roles.Staff)]
+    [ErrorCode(ErrorCodes.CannotReissue)]
+    [ProducesResponseType<PaymentDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Reissue(Guid paymentId, ReissuePaymentRequest? request, CancellationToken cancellationToken)
+    {
+        var payment = await _reissue.Handle(
+            new ReissuePaymentCommand(paymentId, CurrentUserId, request?.DueAt), cancellationToken);
+        return CreatedAtAction(nameof(GetById), new { paymentId = payment.Id }, payment);
+    }
+
+    // Ko kasni sa uplatom, sa kontaktom ucenika.
+    [HttpGet("overdue")]
+    [Authorize(Roles = Roles.Staff)]
+    [ProducesResponseType<List<OverduePaymentDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetOverdue(
+        [FromQuery] Guid? courseId, [FromQuery] Guid? groupId, CancellationToken cancellationToken) =>
+        Ok(await _getOverdue.Handle(new GetOverduePaymentsQuery(courseId, groupId), cancellationToken));
+
+    // Ko je sta uradio. entityId = id uplate ili plana; take je ogranicen na 1-200 (najnoviji prvi).
+    [HttpGet("audit")]
+    [Authorize(Roles = Roles.Staff)]
+    [ProducesResponseType<List<AuditEntryDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAudit(
+        [FromQuery] Guid? entityId, [FromQuery] Guid? actorUserId, [FromQuery] int take = 50,
+        CancellationToken cancellationToken = default) =>
+        Ok(await _audit.GetAsync(entityId, actorUserId, take, cancellationToken));
+
     [HttpGet("pending")]
     [Authorize(Roles = Roles.Staff)]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -245,22 +276,3 @@ public class PaymentsController : ControllerBase
     }
 }
 
-// Racun, naziv i adresa primaoca uplate (podesavanja, ne kod). Racun: 18 cifara ili
-// "160-0000000012345-67"; prazan = uplatnice nisu dostupne (503), neispravan = servis ne startuje.
-public sealed class PaymentReceiverOptions
-{
-    public const string SectionName = "Payments:Receiver";
-
-    // Sifra placanja 289: transakcije po nalogu gradjana (bezgotovinski, kao u m-bankingu).
-    public const string PaymentCode = "289";
-
-    public string Account { get; set; } = string.Empty;
-    public string Name { get; set; } = "Español con Vagabundos";
-    public string Address { get; set; } = string.Empty;
-
-    // Za info traku na vrhu uplatnice (opciono).
-    public string Pib { get; set; } = string.Empty;
-    public string RegistrationNumber { get; set; } = string.Empty;
-
-    public bool IsValid() => string.IsNullOrWhiteSpace(Account) || Mod97.NormalizeAccount(Account) is not null;
-}

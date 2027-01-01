@@ -7,7 +7,6 @@ using CoursesService.API.Entities;
 using CoursesService.API.Errors;
 using CoursesService.API.Options;
 using CoursesService.API.Repositories;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -147,43 +146,12 @@ public class CoursesController : ApiControllerBase
 
         if (!IsStaff)
         {
-            var denied = await CheckStudentAccess(lesson, cancellationToken);
+            var (_, denied) = await CheckLessonAccess(_courseRepository, _groupsAccess, _logger, lesson, cancellationToken);
             if (denied != null)
                 return denied;
         }
 
         return Ok(ToDto(lesson));
-    }
-
-    private async Task<IActionResult?> CheckStudentAccess(Lesson lesson, CancellationToken cancellationToken)
-    {
-        var token = await HttpContext.GetTokenAsync("access_token") ?? string.Empty;
-
-        CourseAccess access;
-        try
-        {
-            access = await _groupsAccess.CheckAsync(token, lesson.CourseId, cancellationToken);
-        }
-        catch (GroupsRejectedTokenException)
-        {
-            return ProblemWithCode(StatusCodes.Status401Unauthorized, ErrorCodes.Unauthorized, "Authentication is required.");
-        }
-        catch (GroupsUnavailableException e)
-        {
-            _logger.LogWarning(e, "Access check for lesson {LessonId} failed: Groups is unavailable.", lesson.Id);
-            return ProblemWithCode(StatusCodes.Status503ServiceUnavailable, ErrorCodes.AccessCheckUnavailable,
-                "Access could not be checked right now. Try again later.");
-        }
-
-        if (!access.HasAccess)
-            return ProblemWithCode(StatusCodes.Status403Forbidden, ErrorCodes.NoCourseAccess,
-                "You do not have an active enrollment for this course.");
-
-        var lessons = await _courseRepository.GetLessonOrderAsync(lesson.CourseId, cancellationToken);
-        if (LessonPosition.Of(lessons, lesson.Id) > access.UnlockedLessons)
-            return ProblemWithCode(StatusCodes.Status403Forbidden, ErrorCodes.LessonLocked, "This lesson is not unlocked yet.");
-
-        return null;
     }
 
     private static LessonDetailDto ToDto(Lesson lesson) => new()

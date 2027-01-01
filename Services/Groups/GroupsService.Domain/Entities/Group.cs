@@ -121,10 +121,12 @@ public class Group : AggregateRoot
     public bool FormationWindowExpired =>
         FormationWindowEndsAt.HasValue && DateTime.UtcNow > FormationWindowEndsAt.Value;
 
-    public void AddMember(Guid enrollmentId, Guid userId, PaymentPlan paymentPlan = PaymentPlan.Full)
+    // enrolledAt: samo kad upis nije nastao sada (par se racuna od slanja prihvacenog poziva).
+    public void AddMember(
+        Guid enrollmentId, Guid userId, PaymentPlan paymentPlan = PaymentPlan.Full, DateTime? enrolledAt = null)
     {
         var alreadyConfirmed = ConfirmedAt.HasValue;
-        Enter(enrollmentId, userId, paymentPlan);
+        Enter(enrollmentId, userId, paymentPlan, enrolledAt ?? DateTime.UtcNow);
 
         if (alreadyConfirmed)
             AddDomainEvent(new MemberJoinedConfirmedGroup(Id, enrollmentId, userId));
@@ -153,14 +155,14 @@ public class Group : AggregateRoot
         var member = _members.FirstOrDefault(m => m.EnrollmentId == enrollmentId)
             ?? throw new GroupsDomainException("Enrollment is not a member of this group.");
 
-        target.Enter(member.EnrollmentId, member.UserId, member.PaymentPlan);
+        target.Enter(member.EnrollmentId, member.UserId, member.PaymentPlan, member.JoinedAt);
         RemoveMember(enrollmentId);
 
         // Posle GroupConfirmed ciljne grupe (ako je bas ovo potvrdjuje), sa njenim stanjem.
         target.AddDomainEvent(new MemberMoved(target.Id, enrollmentId, member.UserId, Id));
     }
 
-    private void Enter(Guid enrollmentId, Guid userId, PaymentPlan paymentPlan)
+    private void Enter(Guid enrollmentId, Guid userId, PaymentPlan paymentPlan, DateTime joinedAt)
     {
         if (Status is not (GroupStatus.Forming or GroupStatus.Ready))
             throw new GroupsDomainException($"Cannot join group in status {Status}.");
@@ -173,7 +175,7 @@ public class Group : AggregateRoot
 
         // Race condition (dva paralelna Join-a) resava Version concurrency token.
 
-        _members.Add(new GroupMember(enrollmentId, userId, DateTime.UtcNow, paymentPlan));
+        _members.Add(new GroupMember(enrollmentId, userId, joinedAt, paymentPlan));
         Version++;
         AddDomainEvent(new GroupMemberJoined(Id, enrollmentId));
 
@@ -349,6 +351,16 @@ public class Group : AggregateRoot
         Version++;
         Status = GroupStatus.Dissolved;
         AddDomainEvent(new GroupDissolved(Id, formerMembers));
+    }
+
+    // Osoblje zatvara praznu otvorenu grupu (npr. svi su premesteni u drugu), da ne bi drzala
+    // termine profesora i stajala u listi. Grupa sa clanovima se ovako ne zatvara.
+    public void CloseEmpty()
+    {
+        if (Type != GroupType.Group || _members.Count > 0)
+            throw new GroupsDomainException("Only an open group without members can be closed.");
+
+        Dissolve();
     }
 
     // Zatvaranje grupe. Poziva se (1) automatski kad svi clanovi koji nisu otkazali
