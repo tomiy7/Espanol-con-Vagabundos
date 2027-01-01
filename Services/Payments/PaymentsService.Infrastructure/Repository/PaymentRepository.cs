@@ -1,5 +1,4 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using PaymentsService.Application.Interfaces;
 using PaymentsService.Domain.Entities;
 using PaymentsService.Domain.Enums;
@@ -7,35 +6,23 @@ using PaymentsService.Infrastructure.Data;
 
 namespace PaymentsService.Infrastructure.Repository;
 
-public class PaymentRepository : RepositoryBase<Payment>, IPaymentRepository
+public class PaymentRepository : RepositoryBase<Payment>, IPaymentRepository, IPlanPaymentQueries
 {
     private readonly PaymentDbContext _db;
+
     public PaymentRepository(PaymentDbContext dbContext) : base(dbContext)
     {
         _db = dbContext;
     }
 
-    public override async Task<Payment?> GetByIdAsync(Guid id)
-    {
-        var payment = await _db.Payments.FirstOrDefaultAsync(p => p.Id == id);
-
-        if (payment != null && payment.HasExpired(DateTime.UtcNow))
-        {
-            payment.MarkAsExpired();
-            await _db.SaveChangesAsync();
-        }
-        
-        return payment;
-    }
-
-    public async Task<List<Payment>> GetPendingAsync() =>
-        await _db.Payments.Where(p => p.Status == PaymentStatus.Pending).ToListAsync();
+    public Task<List<Payment>> GetPendingAsync(CancellationToken cancellationToken) =>
+        _db.Payments.AsNoTracking().Where(p => p.Status == PaymentStatus.Pending).ToListAsync(cancellationToken);
 
     public async Task<List<Payment>> GetByUserIdAsync(Guid userId) =>
         await _db.Payments.Where(p => p.UserId == userId).ToListAsync();
 
-    public async Task<List<Payment>> GetByCourseIdAsync(Guid courseId) =>
-        await _db.Payments.Where(p => p.CourseId == courseId).ToListAsync();
+    public Task<List<Payment>> GetByCourseIdAsync(Guid courseId, CancellationToken cancellationToken) =>
+        _db.Payments.AsNoTracking().Where(p => p.CourseId == courseId).ToListAsync(cancellationToken);
 
     public async Task<Payment?> GetActivePendingAsync(Guid userId, Guid? courseId, ProductType productType) =>
         await _db.Payments.FirstOrDefaultAsync(p =>
@@ -43,4 +30,10 @@ public class PaymentRepository : RepositoryBase<Payment>, IPaymentRepository
             p.CourseId == courseId &&
             p.ProductType == productType &&
             p.Status == PaymentStatus.Pending);
+
+    public Task<List<Payment>> GetByPlanAsync(Guid planId, CancellationToken cancellationToken) =>
+        _db.Payments.Where(p => p.PlanId == planId).ToListAsync(cancellationToken);
+
+    public Task<List<Payment>> GetByPlansAsync(IReadOnlyCollection<Guid> planIds, CancellationToken cancellationToken) =>
+        _db.Payments.Where(p => p.PlanId != null && planIds.Contains(p.PlanId.Value)).ToListAsync(cancellationToken);
 }

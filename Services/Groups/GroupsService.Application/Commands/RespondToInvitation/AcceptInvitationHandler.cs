@@ -1,4 +1,4 @@
-﻿using GroupsService.Application.Interfaces;
+using GroupsService.Application.Interfaces;
 using GroupsService.Domain.Entities;
 using GroupsService.Domain.Enums;
 using GroupsService.Domain.Exceptions;
@@ -26,6 +26,11 @@ public class AcceptInvitationHandler
         var invitation = await _invitationRepository.GetByTokenAsync(command.Token)
             ?? throw EntityNotFoundException.Invitation();
 
+        // Na poziv odgovara samo pozvani korisnik. Za bilo koga drugog poziv "ne postoji"
+        // (isti odgovor kao za nepostojeci token, da se ne otkriva da je token ispravan).
+        if (!invitation.IsFor(command.UserEmail))
+            throw EntityNotFoundException.Invitation();
+
         var inviterEnrollment = await _enrollmentRepository.GetByIdAsync(invitation.InviterEnrollmentId)
             ?? throw new GroupsDomainException("Inviter enrollment no longer exists.");
         
@@ -35,16 +40,14 @@ public class AcceptInvitationHandler
         if (inviterEnrollment.Status != EnrollmentStatus.Searching || inviterEnrollment.GroupId.HasValue)
             throw new GroupsDomainException("The person who invited you is no longer looking for a partner.");
         
-        // Druga linija odbrane (prva je u InvitePartnerHandler, u trenutku slanja
-        // poziva) - stanje se moglo promeniti izmedju invite-a i ovog klika (npr.
-        // pozvani se u medjuvremenu upisao individualno na isti kurs).
+        // Jedina provera upisa pozvanog: pri slanju poziva se namerno ne radi (vidi InvitePartnerHandler).
         var inviteeExisting = await _enrollmentRepository.GetNonCancelledAsync(
-            invitation.InviteeUserId, inviterEnrollment.CourseId);
+            command.UserId, inviterEnrollment.CourseId);
         if (inviteeExisting is not null)
             throw EnrollmentGuard.Blocked(inviteeExisting);
 
         var inviteeEnrollment = Enrollment.CreateSearching(
-            invitation.InviteeUserId, inviterEnrollment.CourseId, EnrollmentType.Pair,
+            command.UserId, inviterEnrollment.CourseId, EnrollmentType.Pair,
             command.PaymentPlan ?? PaymentPlan.Full);
 
         var group = Group.CreatePair(inviterEnrollment.CourseId);
@@ -59,7 +62,7 @@ public class AcceptInvitationHandler
         inviterEnrollment.MarkReady();
         inviteeEnrollment.MarkReady();
 
-        invitation.Accept(group.Id);
+        invitation.Accept(group.Id, command.UserId);
         
         await _enrollmentRepository.AddAsync(inviteeEnrollment);
         await _groupRepository.AddAsync(group);

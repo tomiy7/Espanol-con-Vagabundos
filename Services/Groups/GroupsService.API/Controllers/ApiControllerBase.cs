@@ -19,6 +19,9 @@ public abstract class ApiControllerBase : ControllerBase
             ? id
             : throw new UnauthorizedAccessException("The token does not contain a valid user id.");
 
+    // Mejl iz tokena; Auth prijavljuje samo korisnike sa potvrdjenim mejlom.
+    protected string? CurrentUserEmail => User.FindFirstValue(ClaimTypes.Email);
+
     protected bool IsAdmin => User.IsInRole(Roles.Admin);
 
     protected bool IsStaff => IsAdmin || User.IsInRole(Roles.Professor);

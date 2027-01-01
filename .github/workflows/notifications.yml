@@ -35,7 +35,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       rabbitmq:
-        image: rabbitmq:4-alpine
+        image: rabbitmq:4.4.1-alpine
         env:
           RABBITMQ_DEFAULT_USER: ci
           RABBITMQ_DEFAULT_PASS: ci-only-password

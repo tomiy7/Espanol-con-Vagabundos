@@ -1,5 +1,7 @@
-﻿using System.Net.Http.Headers;
+using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using GroupsService.Application.Interfaces;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -36,12 +38,7 @@ public class AuthServiceUserDirectory : IUserDirectory
 
         try
         {
-            using var request = new HttpRequestMessage(
-                HttpMethod.Get, $"{_options.BaseUrl.TrimEnd('/')}/auth/admin/users/{userId}");
-
-            if (!string.IsNullOrWhiteSpace(_options.ServiceAdminToken))
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ServiceAdminToken);
-
+            using var request = UserRequest(userId);
             using var response = await _httpClient.SendAsync(request, ct);
 
             if (!response.IsSuccessStatusCode)
@@ -60,7 +57,8 @@ public class AuthServiceUserDirectory : IUserDirectory
                 return null;
             }
 
-            return new UserContact(dto.Id, dto.Email, $"{dto.FirstName} {dto.LastName}".Trim());
+            return new UserContact(dto.Id, dto.Email, $"{dto.FirstName} {dto.LastName}".Trim(),
+                string.IsNullOrWhiteSpace(dto.Phone) ? null : dto.Phone);
         }
         catch (Exception ex)
         {
@@ -70,5 +68,47 @@ public class AuthServiceUserDirectory : IUserDirectory
             _logger.LogError(ex, "Request to Auth sevice for user {UserId} failed.", userId);
             return null;
         }
+    }
+
+    public async Task<bool> IsProfessorAsync(Guid userId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(_options.BaseUrl))
+            throw new UserDirectoryUnavailableException("AuthService:BaseUrl is not configured.");
+
+        try
+        {
+            using var request = UserRequest(userId);
+            using var response = await _httpClient.SendAsync(request, ct);
+
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return false;
+
+            response.EnsureSuccessStatusCode();
+
+            var dto = await response.Content.ReadFromJsonAsync<AuthUserDetailDto>(cancellationToken: ct);
+            if (dto is null || dto.Id != userId || string.IsNullOrWhiteSpace(dto.Role))
+                throw new UserDirectoryUnavailableException("Auth service returned an unexpected user payload.");
+
+            return dto.Role == ProfessorRole;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException
+                                   || (ex is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            throw new UserDirectoryUnavailableException("Auth service did not answer the professor check.", ex);
+        }
+    }
+
+    // Isti naziv kao AuthService.API.Entities.Roles.Professor.
+    private const string ProfessorRole = "professor";
+
+    private HttpRequestMessage UserRequest(Guid userId)
+    {
+        var request = new HttpRequestMessage(
+            HttpMethod.Get, $"{_options.BaseUrl.TrimEnd('/')}/auth/admin/users/{userId}");
+
+        if (!string.IsNullOrWhiteSpace(_options.ServiceAdminToken))
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ServiceAdminToken);
+
+        return request;
     }
 }

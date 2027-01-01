@@ -33,15 +33,17 @@ public abstract class ApiTestBase : IAsyncLifetime
 
     // ---------- HTTP pomocne ----------
 
-    private static string Token(TestUser user)
+    private static string Token(TestUser user, bool withEmail = true)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(ApiFactory.JwtSecret));
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new(ClaimTypes.Role, user.Role)
+        };
+        if (withEmail) claims.Add(new Claim(ClaimTypes.Email, user.Email));
         var token = new JwtSecurityToken(
-            claims: new[]
-            {
-                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-                new Claim(ClaimTypes.Role, user.Role)
-            },
+            claims: claims,
             expires: DateTime.UtcNow.AddHours(1),
             signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
         return new JwtSecurityTokenHandler().WriteToken(token);
@@ -55,6 +57,13 @@ public abstract class ApiTestBase : IAsyncLifetime
         var client = factory.CreateClient();
         if (user is not null)
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(user));
+        return client;
+    }
+
+    protected HttpClient ClientWithoutEmailClaim(TestUser user)
+    {
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(user, withEmail: false));
         return client;
     }
 

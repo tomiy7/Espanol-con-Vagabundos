@@ -24,9 +24,9 @@ public class GetPendingPaymentsHandler
         _repository = repository;
     }
 
-    public async Task<List<PendingPaymentDto>> Handle(GetPendingPaymentsQuery query)
+    public async Task<List<PendingPaymentDto>> Handle(GetPendingPaymentsQuery query, CancellationToken cancellationToken)
     {
-        var payments = await _repository.GetPendingAsync();
+        var payments = await _repository.GetPendingAsync(cancellationToken);
         
         return payments.Select(p => new PendingPaymentDto(
             p.Id,

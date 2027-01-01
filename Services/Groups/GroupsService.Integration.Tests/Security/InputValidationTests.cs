@@ -144,8 +144,8 @@ public class InputValidationTests : ApiTestBase
     public async Task Inviting_rejects_empty_ids()
     {
         var student = TestUser.Student();
-        await AssertBadRequest(await Post(student, "/enrollments/invite-partner", new { courseId = CourseId, inviteeUserId = Guid.Empty }));
-        await AssertBadRequest(await Post(student, "/enrollments/invite-partner", new { courseId = Guid.Empty, inviteeUserId = Guid.NewGuid() }));
+        await AssertBadRequest(await Post(student, "/enrollments/invite-partner", new { courseId = CourseId, inviteeEmail = "" }));
+        await AssertBadRequest(await Post(student, "/enrollments/invite-partner", new { courseId = Guid.Empty, inviteeEmail = TestUser.Student().Email }));
         Assert.Equal(0, Factory.WithDb(db => db.Enrollments.Count()));
     }
 
@@ -211,7 +211,7 @@ public class InputValidationTests : ApiTestBase
     {
         var escaped = Uri.EscapeDataString(token);
         await AssertProblem(HttpStatusCode.NotFound, "INVITATION_NOT_FOUND", await Get(null, $"/invitations/{escaped}"));
-        await AssertProblem(HttpStatusCode.NotFound, "INVITATION_NOT_FOUND", await Post(null, $"/invitations/{escaped}/accept"));
+        await AssertProblem(HttpStatusCode.NotFound, "INVITATION_NOT_FOUND", await Post(TestUser.Student(), $"/invitations/{escaped}/accept"));
     }
 
     [IntegrationFact]

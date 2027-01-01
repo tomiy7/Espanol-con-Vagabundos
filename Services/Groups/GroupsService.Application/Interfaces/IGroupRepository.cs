@@ -7,7 +7,8 @@ namespace GroupsService.Application.Interfaces;
 public interface IGroupRepository : IAsyncRepository<Group>
 {
     // Lista grupa za profesora/admina, sa opcionim filterima. professorId vraca grupe
-    // u kojima taj profesor drzi bar jedan termin ("moje grupe" i zahtevi za Individual).
+    // u kojima taj profesor drzi bar jedan termin ("moje grupe") i individualne zahteve u
+    // kojima je izabran, dok termin nije dodeljen.
     Task<List<Group>> GetListAsync(Guid? courseId, GroupStatus? status, GroupType? type, Guid? professorId);
 
     Task<List<Group>> GetAvailableForCourseAsync(Guid courseId);

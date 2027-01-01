@@ -156,15 +156,16 @@ public class ConcurrencyTests : ApiTestBase
     public async Task Accepting_and_declining_the_same_invitation_at_once_cannot_both_succeed()
     {
         var inviter = TestUser.Student();
+        var invitee = TestUser.Student();
         var invite = await Post(inviter, "/enrollments/invite-partner",
-            new { courseId = CourseId, inviteeUserId = TestUser.Student().Id });
+            new { courseId = CourseId, inviteeEmail = invitee.Email });
         await AssertStatus(HttpStatusCode.Created, invite);
         var invitationId = (await Json(invite)).GetProperty("invitationId").GetGuid();
         var token = Factory.WithDb(db => db.PartnerInvitations.Single(i => i.Id == invitationId).Token);
 
         var responses = await Task.WhenAll(
-            Post(null, $"/invitations/{token}/accept"),
-            Post(null, $"/invitations/{token}/decline"));
+            Post(invitee, $"/invitations/{token}/accept"),
+            Post(invitee, $"/invitations/{token}/decline"));
 
         var accepted = responses[0].IsSuccessStatusCode;
         var declined = responses[1].IsSuccessStatusCode;

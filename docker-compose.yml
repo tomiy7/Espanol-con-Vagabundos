@@ -32,7 +32,7 @@ services:
       - directus_uploads:/directus/uploads
       
   rabbitmq:
-    image: rabbitmq:4-management-alpine
+    image: rabbitmq:4.4.1-management-alpine
 
   groupsdb:
     image: postgres:16

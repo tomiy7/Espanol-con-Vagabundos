@@ -1,0 +1,45 @@
+name: auth
+
+on:
+  push:
+    paths:
+      - "Services/Auth/**"
+      - "BuildingBlocks/**"
+      - ".github/workflows/auth.yml"
+  pull_request:
+    paths:
+      - "Services/Auth/**"
+      - "BuildingBlocks/**"
+      - ".github/workflows/auth.yml"
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  # Integracioni testovi nad pravim Postgres-om (prave migracije); RabbitMQ nije potreban.
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      AUTH_TEST_CONNECTION: Host=localhost;Port=5432;Username=postgres;Password=ci-only-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build
+        run: dotnet build Services/Auth/AuthService.Tests -c Release
+      - name: Tests
+        run: dotnet test Services/Auth/AuthService.Tests -c Release --no-build

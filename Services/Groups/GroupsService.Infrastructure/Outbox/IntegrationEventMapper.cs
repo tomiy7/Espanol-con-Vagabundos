@@ -25,11 +25,7 @@ public static class IntegrationEventMapper
         {
             GroupType = g.Type.ToString(),
             Members = Members(g),
-            Slots = g.Slots
-                .Where(s => s.IsAssigned)
-                .OrderBy(s => s.SlotIndex)
-                .Select(s => new Contracts.GroupSlotInfo(s.DayOfWeek!.Value, s.Time!.Value))
-                .ToList()
+            Slots = Slots(g)
         },
 
         // Posle rasformiranja grupa nema clanova - spisak nosi sam domenski dogadjaj.
@@ -51,6 +47,14 @@ public static class IntegrationEventMapper
             g.Id, g.CourseId, g.Type.ToString(), g.PlannedStartAt!.Value,
             Member(g.Members.Single(m => m.EnrollmentId == e.EnrollmentId))),
 
+        (Group g, DomainEvents.MemberMoved e) => new Contracts.MemberMoved(
+            e.EnrollmentId, e.UserId, g.CourseId, e.FromGroupId, g.Id,
+            g.Members.Single(m => m.EnrollmentId == e.EnrollmentId).PaymentPlan.ToString(),
+            g.ConfirmedAt.HasValue ? g.PlannedStartAt : null, Slots(g)),
+
+        (Group g, DomainEvents.PaymentPlanChosen e) => new Contracts.PaymentPlanChosen(
+            g.Id, e.EnrollmentId, e.UserId, e.PaymentPlan.ToString()),
+
         (Group g, DomainEvents.FirstLessonRescheduled e) => new Contracts.FirstLessonRescheduled(
             g.Id, g.CourseId, e.OldAt, e.NewAt, Members(g)),
 
@@ -71,16 +75,22 @@ public static class IntegrationEventMapper
 
         // ---------- pozivnica za par ----------
         (PartnerInvitation i, DomainEvents.PartnerInvited) => new Contracts.PartnerInvited(
-            i.Id, i.InviterUserId, i.InviteeUserId, i.CourseId, i.Token, i.ExpiresAt),
+            i.Id, i.InviterUserId, i.InviteeEmail!, i.CourseId, i.Token, i.ExpiresAt),
 
         (PartnerInvitation i, DomainEvents.InvitationAccepted a) => new Contracts.InvitationAccepted(
-            i.Id, a.GroupId, i.InviterUserId, i.InviteeUserId, i.CourseId),
+            i.Id, a.GroupId, i.InviterUserId, i.InviteeUserId!.Value, i.CourseId),
 
         (PartnerInvitation i, DomainEvents.InvitationDeclined) => new Contracts.InvitationDeclined(
-            i.Id, i.InviterUserId, i.InviteeUserId, i.CourseId),
+            i.Id, i.InviterUserId, i.InviteeUserId!.Value, i.CourseId),
 
         _ => null
     };
+
+    private static List<Contracts.GroupSlotInfo> Slots(Group g) => g.Slots
+        .Where(s => s.IsAssigned)
+        .OrderBy(s => s.SlotIndex)
+        .Select(s => new Contracts.GroupSlotInfo(s.DayOfWeek!.Value, s.Time!.Value))
+        .ToList();
 
     private static List<Contracts.GroupMemberInfo> Members(Group g) => g.Members.Select(Member).ToList();
 

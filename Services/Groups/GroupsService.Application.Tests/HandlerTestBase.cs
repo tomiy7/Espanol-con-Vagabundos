@@ -35,6 +35,10 @@ public abstract class HandlerTestBase
 
     protected InvitePartnerHandler Invite() => new(Enrollments, Invitations, Settings);
 
+    protected static string EmailOf(Guid userId) => $"{userId:N}@test.local";
+
+    protected InvitePartnerCommand InviteTo(Guid inviter, Guid invitee) => new(inviter, EmailOf(inviter), EmailOf(invitee), CourseId);
+
     protected AcceptInvitationHandler Accept() => new(Invitations, Enrollments, Groups);
 
     protected CourseCompletedHandler CourseDone() => new(Enrollments, Groups,
@@ -60,8 +64,8 @@ public abstract class HandlerTestBase
 
     protected async Task<Enrollment> CreateIndividual()
     {
-        await new CreateIndividualEnrollmentHandler(Enrollments, Groups)
-            .Handle(new CreateIndividualEnrollmentCommand(Guid.NewGuid(), CourseId, Guid.NewGuid()));
+        await new CreateIndividualEnrollmentHandler(Enrollments, Groups, new FakeUserDirectory())
+            .Handle(new CreateIndividualEnrollmentCommand(Guid.NewGuid(), CourseId, Guid.NewGuid()), default);
 
         return Enrollments.Items.Single();
     }

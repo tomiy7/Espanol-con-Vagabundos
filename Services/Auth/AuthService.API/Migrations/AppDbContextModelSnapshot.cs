@@ -141,6 +141,8 @@ namespace AuthService.API.Migrations
 
                     b.ToTable("users", t =>
                         {
+                            t.HasCheckConstraint("CK_Users_EmailLowercase", "email = lower(email)");
+
                             t.HasCheckConstraint("CK_Users_Role", "role IN ('student', 'professor', 'admin')");
                         });
                 });

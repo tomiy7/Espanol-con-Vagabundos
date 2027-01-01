@@ -1,4 +1,6 @@
-﻿namespace GroupsService.Domain.Events;
+﻿using GroupsService.Domain.Enums;
+
+namespace GroupsService.Domain.Events;
 
 // Akumuliraju se u aggregate.DomainEvents. Pri snimanju GroupDbContext deo njih prevodi
 // u javne (integracione) dogadjaje i upisuje u outbox u istoj transakciji (vidi
@@ -7,7 +9,7 @@
 
 public record EnrollmentCreated(Guid EnrollmentId, Guid UserId, Guid CourseId, string Type);
 
-public record PartnerInvited(Guid InvitationId, Guid InviterEnrollmentId, Guid InviteeUserId);
+public record PartnerInvited(Guid InvitationId, Guid InviterEnrollmentId, string InviteeEmail);
 
 public record InvitationAccepted(Guid InvitationId, Guid GroupId);
 
@@ -55,5 +57,10 @@ public record GroupConfirmed(Guid GroupId);
 
 // Clan je usao u vec potvrdjenu grupu (njemu treba posebna uplatnica).
 public record MemberJoinedConfirmedGroup(Guid GroupId, Guid EnrollmentId, Guid UserId);
+
+// Osoblje je premestilo clana iz FromGroupId u ovu grupu (GroupId); upis je ostao isti.
+public record MemberMoved(Guid GroupId, Guid EnrollmentId, Guid UserId, Guid FromGroupId);
+
+public record PaymentPlanChosen(Guid GroupId, Guid EnrollmentId, Guid UserId, PaymentPlan PaymentPlan);
 
 public record FirstLessonRescheduled(Guid GroupId, DateTime OldAt, DateTime NewAt);

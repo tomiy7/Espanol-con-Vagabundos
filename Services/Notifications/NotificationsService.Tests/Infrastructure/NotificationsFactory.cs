@@ -131,6 +131,14 @@ public sealed class IntegrationFactAttribute : FactAttribute
     }
 }
 
+public sealed class IntegrationTheoryAttribute : TheoryAttribute
+{
+    public IntegrationTheoryAttribute()
+    {
+        if (!NotificationsFactory.IsConfigured) Skip = new IntegrationFactAttribute().Skip;
+    }
+}
+
 // Auth zamena: poznati korisnici imaju mejl; za "nedostupne" baca gresku kao pravi klijent.
 public sealed class FakeUsers : IUserDirectory
 {

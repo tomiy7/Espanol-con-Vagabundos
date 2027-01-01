@@ -13,7 +13,7 @@ public class PairFlowTests : ApiTestBase
     private async Task<(Guid enrollmentId, Guid invitationId, string token)> Invite(TestUser inviter, TestUser invitee)
     {
         var response = await Post(inviter, "/enrollments/invite-partner",
-            new { courseId = CourseId, inviteeUserId = invitee.Id });
+            new { courseId = CourseId, inviteeEmail = invitee.Email });
         await AssertStatus(HttpStatusCode.Created, response);
         var json = await Json(response);
         var invitationId = json.GetProperty("invitationId").GetGuid();
@@ -21,10 +21,10 @@ public class PairFlowTests : ApiTestBase
         return (json.GetProperty("enrollmentId").GetGuid(), invitationId, token);
     }
 
-    // Rute pozivnica ne traze JWT - token iz linka je dovoljan.
-    private Task<HttpResponseMessage> AcceptInvitation(string token) => Post(null, $"/invitations/{token}/accept");
+    // Accept/decline traze prijavu kao pozvani korisnik; GET pregled je javan.
+    private Task<HttpResponseMessage> AcceptInvitation(TestUser? user, string token) => Post(user, $"/invitations/{token}/accept");
 
-    private Task<HttpResponseMessage> DeclineInvitation(string token) => Post(null, $"/invitations/{token}/decline");
+    private Task<HttpResponseMessage> DeclineInvitation(TestUser? user, string token) => Post(user, $"/invitations/{token}/decline");
 
     private async Task<Guid> GroupIdOf(TestUser student)
     {
@@ -39,7 +39,7 @@ public class PairFlowTests : ApiTestBase
         var inviter = TestUser.Student();
         var invitee = TestUser.Student();
         var (inviterEnrollment, _, token) = await Invite(inviter, invitee);
-        var accepted = await AcceptInvitation(token);
+        var accepted = await AcceptInvitation(invitee, token);
         await AssertStatus(HttpStatusCode.OK, accepted);
         var json = await Json(accepted);
         return (inviter, invitee, json.GetProperty("groupId").GetGuid(), inviterEnrollment,
@@ -72,25 +72,26 @@ public class PairFlowTests : ApiTestBase
     }
 
     [IntegrationFact]
-    public async Task Invite_validates_self_invites_and_people_who_are_already_enrolled()
+    public async Task Invite_rejects_self_invites_and_does_not_reveal_who_is_already_enrolled()
     {
         var inviter = TestUser.Student();
-        var self = await Post(inviter, "/enrollments/invite-partner", new { courseId = CourseId, inviteeUserId = inviter.Id });
+        var self = await Post(inviter, "/enrollments/invite-partner", new { courseId = CourseId, inviteeEmail = inviter.Email });
         await AssertStatus(HttpStatusCode.BadRequest, self);
         Assert.Equal("INVALID_INVITATION", await ErrorCode(self));
 
-        // pozvani vec ima upis na kurs
+        // pozvani vec ima upis na kurs: pozivalac dobija isti odgovor kao za bilo koji mejl,
+        // a upis pada tek kad pozvani pokusa da prihvati
         var professor = TestUser.Professor();
         var invitee = TestUser.Student();
         await AddMember(professor, await CreateGroup(professor), invitee);
-        await AssertStatus(HttpStatusCode.BadRequest,
-            await Post(inviter, "/enrollments/invite-partner", new { courseId = CourseId, inviteeUserId = invitee.Id }));
+        var (_, _, token) = await Invite(inviter, invitee);
+        await AssertProblem(HttpStatusCode.BadRequest, "CANNOT_ACCEPT_INVITATION", await AcceptInvitation(invitee, token));
 
         // inicijator vec ima upis (Group tip) pa ne moze da pravi par
         var member = TestUser.Student();
         await AddMember(professor, await CreateGroup(professor, hour: 9), member);
         await AssertStatus(HttpStatusCode.BadRequest,
-            await Post(member, "/enrollments/invite-partner", new { courseId = CourseId, inviteeUserId = Guid.NewGuid() }));
+            await Post(member, "/enrollments/invite-partner", new { courseId = CourseId, inviteeEmail = TestUser.Student().Email }));
     }
 
     // ---------- prihvatanje ----------
@@ -130,12 +131,12 @@ public class PairFlowTests : ApiTestBase
         var invitee = TestUser.Student();
         var (_, _, token) = await Invite(inviter, invitee);
 
-        var accepted = await AcceptInvitation(token);
+        var accepted = await AcceptInvitation(invitee, token);
         await AssertStatus(HttpStatusCode.OK, accepted);
         var json = await Json(accepted);
         Assert.Equal(json.GetProperty("groupId").GetGuid(), await GroupIdOf(invitee));
 
-        await AssertProblem(HttpStatusCode.BadRequest, "CANNOT_ACCEPT_INVITATION", await AcceptInvitation(token));
+        await AssertProblem(HttpStatusCode.BadRequest, "CANNOT_ACCEPT_INVITATION", await AcceptInvitation(invitee, token));
         Assert.Equal(1, Factory.WithDb(db => db.Groups.Count()));
     }
 
@@ -156,8 +157,9 @@ public class PairFlowTests : ApiTestBase
     [IntegrationFact]
     public async Task Unknown_or_expired_tokens_cannot_be_accepted_or_declined()
     {
-        await AssertProblem(HttpStatusCode.NotFound, "INVITATION_NOT_FOUND", await AcceptInvitation("nope"));
-        await AssertProblem(HttpStatusCode.NotFound, "INVITATION_NOT_FOUND", await DeclineInvitation("nope"));
+        var someone = TestUser.Student();
+        await AssertProblem(HttpStatusCode.NotFound, "INVITATION_NOT_FOUND", await AcceptInvitation(someone, "nope"));
+        await AssertProblem(HttpStatusCode.NotFound, "INVITATION_NOT_FOUND", await DeclineInvitation(someone, "nope"));
 
         var inviter = TestUser.Student();
         var invitee = TestUser.Student();
@@ -165,7 +167,7 @@ public class PairFlowTests : ApiTestBase
         Factory.WithDb(db => db.Database.ExecuteSqlRaw(
             "UPDATE partner_invitations SET expires_at = now() - interval '1 day' WHERE id = {0}", invitationId));
 
-        await AssertProblem(HttpStatusCode.BadRequest, "CANNOT_ACCEPT_INVITATION", await AcceptInvitation(token));
+        await AssertProblem(HttpStatusCode.BadRequest, "CANNOT_ACCEPT_INVITATION", await AcceptInvitation(invitee, token));
         Assert.Equal(0, Factory.WithDb(db => db.Groups.Count()));
     }
 
@@ -173,15 +175,41 @@ public class PairFlowTests : ApiTestBase
     public async Task Second_accept_from_a_double_invitation_is_rejected_clearly()
     {
         var inviter = TestUser.Student();
-        var (_, _, first) = await Invite(inviter, TestUser.Student());
-        var (_, _, second) = await Invite(inviter, TestUser.Student());
+        var firstInvitee = TestUser.Student();
+        var secondInvitee = TestUser.Student();
+        var (_, _, first) = await Invite(inviter, firstInvitee);
+        var (_, _, second) = await Invite(inviter, secondInvitee);
 
-        await AssertStatus(HttpStatusCode.OK, await AcceptInvitation(first));
-        var rejected = await AcceptInvitation(second);
+        await AssertStatus(HttpStatusCode.OK, await AcceptInvitation(firstInvitee, first));
+        var rejected = await AcceptInvitation(secondInvitee, second);
 
         await AssertProblem(HttpStatusCode.BadRequest, "CANNOT_ACCEPT_INVITATION", rejected);
         Assert.Contains("no longer looking for a partner", await ErrorDetail(rejected));
         Assert.Equal(1, Factory.WithDb(db => db.Groups.Count()));
+    }
+
+    [IntegrationFact]
+    public async Task Only_the_logged_in_invitee_can_accept_or_decline()
+    {
+        var inviter = TestUser.Student();
+        var invitee = TestUser.Student();
+        var (_, _, token) = await Invite(inviter, invitee);
+
+        // link bez prijave: 401
+        Assert.Equal(HttpStatusCode.Unauthorized, (await AcceptInvitation(null, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await DeclineInvitation(null, token)).StatusCode);
+
+        // neko drugi sa ispravnim tokenom (i sam inicijator): kao da poziv ne postoji
+        foreach (var someoneElse in new[] { TestUser.Student(), inviter })
+        {
+            await AssertProblem(HttpStatusCode.NotFound, "INVITATION_NOT_FOUND", await AcceptInvitation(someoneElse, token));
+            await AssertProblem(HttpStatusCode.NotFound, "INVITATION_NOT_FOUND", await DeclineInvitation(someoneElse, token));
+        }
+
+        Assert.Equal(0, Factory.WithDb(db => db.Groups.Count()));
+        Assert.Equal("Pending", (await Json(await Get(null, $"/invitations/{token}"))).GetProperty("status").GetString());
+
+        await AssertStatus(HttpStatusCode.OK, await AcceptInvitation(invitee, token));
     }
 
     // ---------- odbijanje i pokusaji ----------
@@ -193,15 +221,15 @@ public class PairFlowTests : ApiTestBase
         var invitee = TestUser.Student();
 
         var (_, _, first) = await Invite(inviter, invitee);
-        await AssertStatus(HttpStatusCode.NoContent, await DeclineInvitation(first));
+        await AssertStatus(HttpStatusCode.NoContent, await DeclineInvitation(invitee, first));
         var status = await Json(await Get(null, $"/invitations/{first}"));
         Assert.Equal("Declined", status.GetProperty("status").GetString());
 
         var (_, _, second) = await Invite(inviter, invitee); // pokusaj 2
-        await AssertStatus(HttpStatusCode.NoContent, await DeclineInvitation(second));
+        await AssertStatus(HttpStatusCode.NoContent, await DeclineInvitation(invitee, second));
 
         var third = await Post(inviter, "/enrollments/invite-partner",
-            new { courseId = CourseId, inviteeUserId = invitee.Id });
+            new { courseId = CourseId, inviteeEmail = invitee.Email });
         await AssertStatus(HttpStatusCode.BadRequest, third);
         Assert.Contains("Maximum number of invitation attempts", await ErrorDetail(third));
 
@@ -228,7 +256,7 @@ public class PairFlowTests : ApiTestBase
         // preostali moze da pozove novog partnera i istog (prihvacen poziv se ne racuna kao pokusaj)
         await Invite(inviter, TestUser.Student());
         var (_, _, again) = await Invite(inviter, invitee);
-        await AssertStatus(HttpStatusCode.OK, await AcceptInvitation(again));
+        await AssertStatus(HttpStatusCode.OK, await AcceptInvitation(invitee, again));
     }
 
     [IntegrationFact]

@@ -1,4 +1,4 @@
-﻿using GroupsService.Application.Interfaces;
+using GroupsService.Application.Interfaces;
 using GroupsService.Application.Options;
 using GroupsService.Domain.Exceptions;
 using Microsoft.Extensions.Options;
@@ -26,7 +26,12 @@ public class DeclineInvitationHandler
         var invitation = await _invitationRepository.GetByTokenAsync(command.Token)
             ?? throw EntityNotFoundException.Invitation();
 
-        invitation.Decline();
+        // Na poziv odgovara samo pozvani korisnik. Za bilo koga drugog poziv "ne postoji"
+        // (isti odgovor kao za nepostojeci token, da se ne otkriva da je token ispravan).
+        if (!invitation.IsFor(command.UserEmail))
+            throw EntityNotFoundException.Invitation();
+
+        invitation.Decline(command.UserId);
         await _invitationRepository.SaveChangesAsync();
 
     }

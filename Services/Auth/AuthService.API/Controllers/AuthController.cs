@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using AuthService.API.DTOs;
 using AuthService.API.Entities;
 using AuthService.API.Repositories;
@@ -84,7 +84,7 @@ public class AuthController : ControllerBase
         var user = new User
         {
             Username = registerRequestDto.Username,
-            Email = registerRequestDto.Email,
+            Email = Entities.User.NormalizeEmail(registerRequestDto.Email),
             Phone = registerRequestDto.Phone,
             FirstName = registerRequestDto.FirstName,
             LastName = registerRequestDto.LastName,
@@ -206,12 +206,32 @@ public class AuthController : ControllerBase
             });
         }
 
+        // Lozinka je mozda promenjena (reset) dok je stara proveravana. Uz zakljucan red korisnika
+        // proverava se jos jednom, da prijava starom lozinkom ne napravi sesiju posle reseta.
+        await using var transaction = await _refreshTokenRepository.BeginForUserAsync(user.Id);
+
+        if (await _userRepository.GetPasswordHashAsync(user.Id) != user.PasswordHash)
+        {
+            _logger.LogWarning(
+                "Login rejected for user {UserId}: password changed during login",
+                user.Id
+            );
+
+            return Unauthorized(new ErrorResponseDto
+            {
+                Error = AuthErrorCodes.InvalidCredentials,
+                Message = "Wrong username or password"
+            });
+        }
+
+        var tokens = await IssueTokens(user);
+
+        await transaction.CommitAsync();
+
         _logger.LogInformation(
             "User {Username} successfully logged in",
             user.Username
         );
-
-        var tokens = await IssueTokens(user);
 
         return Ok(tokens);
     }
@@ -283,7 +303,7 @@ public class AuthController : ControllerBase
         return Ok(new { message = "If the account exists, an email has been sent." });
     }
 
-    // Nova lozinka preko linka iz mejla. Odjavljuje sve uredjaje (ponistava refresh tokene)
+    // Nova lozinka preko linka iz mejla. Odjavljuje sve uredjaje (brise refresh tokene)
     // i potvrdjuje mejl (korisnik je pokazao da ima pristup sanducetu).
     [HttpPost("reset-password")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -313,8 +333,10 @@ public class AuthController : ControllerBase
             user.EmailConfirmedAt = now;
         }
 
-        await _refreshTokenRepository.RevokeAllForUserAsync(user.Id);
+        await using var transaction = await _refreshTokenRepository.BeginForUserAsync(user.Id);
+        await _refreshTokenRepository.DeleteAllForUserAsync(user.Id);
         await _userRepository.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         _logger.LogInformation("Password reset for user {UserId}", user.Id);
 
@@ -334,39 +356,78 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> RefreshAsync(
         RefreshRequestDto refreshRequestDto)
     {
+        var userId =
+            await _refreshTokenRepository.GetUserIdByTokenAsync(
+                refreshRequestDto.RefreshToken
+            );
+
+        if (userId == null)
+        {
+            _logger.LogWarning(
+                "Unknown refresh token attempted"
+            );
+
+            return InvalidRefreshToken();
+        }
+
+        // Stari token se ponistava i novi upisuje u istoj transakciji: ako upis ne uspe, stari
+        // i dalje vazi. Token se cita tek posle zakljucavanja, da se vidi upravo zavrsen reset.
+        await using var transaction = await _refreshTokenRepository.BeginForUserAsync(userId.Value);
+
         var storedToken =
             await _refreshTokenRepository.GetByTokenAsync(
                 refreshRequestDto.RefreshToken
             );
 
-        if (storedToken == null || !storedToken.IsActive)
+        var now = DateTime.UtcNow;
+
+        // Ponovo poslat vec iskoriscen token: verovatno je ukraden (ili je lopov vec osvezio
+        // sesiju). Brisu se sve sesije korisnika. Izuzetak je par sekundi posle
+        // osvezavanja - to su dva taba koja su osvezila u isto vreme, ne kradja.
+        if (storedToken is { RevokedAt: { } revokedAt } && storedToken.ExpiresAt > now
+            && now - revokedAt > RefreshReuseGrace)
+        {
+            await _refreshTokenRepository.DeleteAllForUserAsync(storedToken.UserId);
+            await transaction.CommitAsync();
+            _logger.LogWarning(
+                "Revoked refresh token reused for user {UserId}; all sessions revoked",
+                storedToken.UserId
+            );
+            return InvalidRefreshToken();
+        }
+
+        if (storedToken == null || !storedToken.IsActive
+            || !await _refreshTokenRepository.TryRevokeAsync(storedToken.Id, now))
         {
             _logger.LogWarning(
                 "Invalid or expired refresh token attempted"
             );
 
-            return Unauthorized(new ErrorResponseDto
-            {
-                Error = AuthErrorCodes.InvalidRefreshToken,
-                Message = "Refresh token is invalid or expired"
-            });
+            return InvalidRefreshToken();
         }
 
-        storedToken.RevokedAt = DateTime.UtcNow;
+        var tokens = await IssueTokens(
+            storedToken.User
+        );
+
+        await transaction.CommitAsync();
 
         _logger.LogInformation(
             "Token refreshed for user {UserId}",
             storedToken.UserId
         );
 
-        var tokens = await IssueTokens(
-            storedToken.User
-        );
-
-        await _refreshTokenRepository.SaveChangesAsync();
-
         return Ok(tokens);
     }
+
+    private static readonly TimeSpan RefreshReuseGrace = TimeSpan.FromSeconds(10);
+
+    private UnauthorizedObjectResult InvalidRefreshToken() =>
+        Unauthorized(new ErrorResponseDto
+        {
+            Error = AuthErrorCodes.InvalidRefreshToken,
+            Message = "Refresh token is invalid or expired"
+        });
 
     [HttpPost("logout")]
     [Authorize]
@@ -380,12 +441,13 @@ public class AuthController : ControllerBase
                 refreshRequestDto.RefreshToken
             );
 
-        if (storedToken != null)
+        // Samo svoj token: tudji (ako ga neko zna) se ne dira, odgovor je isti kao za nepoznat.
+        var isOwn = storedToken != null
+            && Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentUserId)
+            && storedToken.UserId == currentUserId;
+
+        if (isOwn && await _refreshTokenRepository.DeleteActiveAsync(storedToken!.Id))
         {
-            storedToken.RevokedAt = DateTime.UtcNow;
-
-            await _refreshTokenRepository.SaveChangesAsync();
-
             _logger.LogInformation(
                 "User logged out: {UserId}",
                 storedToken.UserId
@@ -394,7 +456,7 @@ public class AuthController : ControllerBase
         else
         {
             _logger.LogWarning(
-                "Logout attempted with unknown or already-revoked refresh token"
+                "Logout attempted with an unknown, foreign or already-revoked refresh token"
             );
         }
 
@@ -403,6 +465,46 @@ public class AuthController : ControllerBase
             message = "Successfuly logged out"
         });
     }
+
+    // Profesori za izbor pri individualnom upisu (samo ime).
+    [HttpGet("professors")]
+    [Authorize]
+    [ProducesResponseType(typeof(List<ProfessorDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> GetProfessorsAsync(CancellationToken cancellationToken)
+    {
+        var professors = await _userRepository.GetProfessorsAsync(cancellationToken);
+        return Ok(professors.Select(u => new ProfessorDto(u.Id, FullName(u))));
+    }
+
+    private const int SearchMinLength = 3;
+    private const int SearchMaxLength = 100;
+    private const int SearchLimit = 20;
+
+    // Osoblje trazi ucenika kog dodaje u grupu.
+    [HttpGet("users/search")]
+    [Authorize(Roles = $"{Roles.Professor},{Roles.Admin}")]
+    [ProducesResponseType(typeof(List<UserSearchResultDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponseDto), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> SearchStudentsAsync([FromQuery] string? q, CancellationToken cancellationToken)
+    {
+        var text = q?.Trim() ?? string.Empty;
+        if (text.Length is < SearchMinLength or > SearchMaxLength)
+        {
+            return BadRequest(new ErrorResponseDto
+            {
+                Error = AuthErrorCodes.InvalidSearch,
+                Message = $"Search text must have {SearchMinLength} to {SearchMaxLength} characters"
+            });
+        }
+
+        var students = await _userRepository.SearchStudentsAsync(text, SearchLimit, cancellationToken);
+        return Ok(students.Select(u => new UserSearchResultDto(u.Id, FullName(u), u.Username, u.Email)));
+    }
+
+    private static string FullName(User user) => $"{user.FirstName} {user.LastName}".Trim();
 
     [HttpGet("admin/users")]
     [Authorize(Roles = Roles.Admin)]
@@ -435,9 +537,10 @@ public class AuthController : ControllerBase
         return Ok(response);
     }
 
-    // Admin i profesor: profesor cita kontakt (ime, telefon, mejl) ucenika iz svojih grupa.
+    // Samo admin (i drugi servisi preko servisnog kljuca). Profesor kontakt ucenika
+    // dobija kroz Groups GET /groups/{id}, samo za clanove grupe.
     [HttpGet("admin/users/{userId}")]
-    [Authorize(Roles = Roles.Admin + "," + Roles.Professor)]
+    [Authorize(Roles = Roles.Admin)]
     [ProducesResponseType(
         typeof(UserDetailResponseDto),
         StatusCodes.Status200OK
@@ -638,7 +741,7 @@ public class AuthController : ControllerBase
         var refreshToken = new RefreshToken
         {
             UserId = user.Id,
-            Token = refreshTokenValue,
+            Token = RefreshToken.HashOf(refreshTokenValue),
             ExpiresAt =
                 DateTime.UtcNow.AddDays(refreshTokenDays)
         };

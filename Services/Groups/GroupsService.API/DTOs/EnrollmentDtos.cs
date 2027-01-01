@@ -27,6 +27,11 @@ public class AddMemberRequest
     public PaymentPlan? PaymentPlan { get; set; }
 }
 
+public class MoveMemberRequest
+{
+    public Guid TargetGroupId { get; set; }
+}
+
 // Telo je opciono: { "paymentPlan": "Installments" }.
 public class AcceptInvitationRequest
 {
@@ -57,7 +62,9 @@ public class CreateGroupRequest
 public class InvitePartnerRequest
 {
     public Guid CourseId { get; set; }
-    public Guid InviteeUserId { get; set; }
+
+    // Partner ne mora da ima nalog; poziv stize na ovaj mejl.
+    public string? InviteeEmail { get; set; }
 
     // Izbor placanja inicijatora; pozvani bira svoj pri prihvatanju.
     public PaymentPlan? PaymentPlan { get; set; }

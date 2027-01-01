@@ -1,4 +1,4 @@
-﻿namespace GroupsService.Infrastructure.Clients;
+namespace GroupsService.Infrastructure.Clients;
 
 public class AuthServiceOptions
 {
@@ -6,10 +6,8 @@ public class AuthServiceOptions
 
     public string BaseUrl { get; set; } = string.Empty;
 
-    // GET /admin/users/{id} na Auth servisu trazi Admin JWT. Groups servis nema
-    // sopstvenog korisnika da se uloguje kao admin, pa za sad koristi ovde upisan
-    // STATICAN dugotrajan admin token (generisan rucno kroz Auth login, pa zalepljen
-    // u user-secrets/konfiguraciju). Ovo je poznat tehnicki dug - prava service-to-service
-    // autentikacija (client credentials, shared secret header, itd.) dolazi kasnije.
+    // Servisni kljuc za Auth GET /auth/admin/users/{id} (AUTH_SERVICE_ADMIN_TOKEN u .env,
+    // isti kao ServiceAuth:ApiKey na Auth-u, najmanje 32 znaka). NE upisivati ovde admin JWT
+    // korisnika: on bi davao pun admin pristup dok ne istekne.
     public string ServiceAdminToken { get; set; } = string.Empty;
 }

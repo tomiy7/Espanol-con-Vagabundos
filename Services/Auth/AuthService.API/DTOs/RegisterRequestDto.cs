@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace AuthService.API.DTOs;
 
@@ -33,9 +33,11 @@ public class RegisterRequestDto
     public string ConfirmPassword { get; set; } = string.Empty;
 
     [Required]
+    [MaxLength(50, ErrorMessage = "First name must have at most 50 characters")]
     public string FirstName { get; set; } = string.Empty;
 
     [Required]
+    [MaxLength(50, ErrorMessage = "Last name must have at most 50 characters")]
     public string LastName { get; set; } = string.Empty;
 
     [Required]

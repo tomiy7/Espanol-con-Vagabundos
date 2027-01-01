@@ -10,5 +10,6 @@ public class AuthErrorCodes
     public const string EmailNotConfirmed = "EMAIL_NOT_CONFIRMED";
     public const string InvalidToken = "INVALID_TOKEN";
     public const string InvalidRole = "INVALID_ROLE";
+    public const string InvalidSearch = "INVALID_SEARCH";
     public const string CannotChangeOwnRole = "CANNOT_CHANGE_OWN_ROLE";
 }

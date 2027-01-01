@@ -29,4 +29,10 @@ public class EnrollmentRepository : RepositoryBase<Enrollment>, IEnrollmentRepos
         await _db.Enrollments.FirstOrDefaultAsync(e =>
             e.UserId == userId && e.CourseId == courseId &&
             e.Status != EnrollmentStatus.Cancelled);
+
+    public async Task<Dictionary<Guid, Guid>> GetRequestedProfessorsAsync(
+        IReadOnlyCollection<Guid> groupIds, CancellationToken cancellationToken) =>
+        await _db.Enrollments.AsNoTracking()
+            .Where(e => e.GroupId != null && groupIds.Contains(e.GroupId.Value) && e.ProfessorId != null)
+            .ToDictionaryAsync(e => e.GroupId!.Value, e => e.ProfessorId!.Value, cancellationToken);
 }

@@ -36,6 +36,23 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(p => p.CreatedAt).HasColumnName("created_at").IsRequired();
         builder.Property(p => p.ConfirmedAt).HasColumnName("confirmed_at");
         builder.Property(p => p.ConfirmedByUserId).HasColumnName("confirmed_by_user_id");
+
+        // Rate kursa (null za e-knjigu i stare redove).
+        builder.Property(p => p.PlanId).HasColumnName("plan_id");
+        builder.Property(p => p.EnrollmentId).HasColumnName("enrollment_id");
+        builder.Property(p => p.InstallmentNumber).HasColumnName("installment_number");
+        builder.Property(p => p.DueAt).HasColumnName("due_at");
+        builder.HasIndex(p => p.PlanId);
+        builder.HasIndex(p => p.UserId);
+        // Najvise jedna neplacena uplata za istu e-knjigu po korisniku (i kod istovremenih zahteva).
+        builder.HasIndex(p => new { p.UserId, p.CourseId })
+            .IsUnique()
+            .HasFilter("product_type = 'Ebook' AND status = 'Pending'")
+            .HasDatabaseName("ux_payments_pending_ebook");
+        builder.HasOne<PaymentsService.Domain.Plans.PaymentPlan>().WithMany().HasForeignKey(p => p.PlanId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.Property<uint>(ConcurrencyTokens.RowVersion).IsRowVersion();
         
         builder.OwnsOne(p => p.Amount, money =>
         {

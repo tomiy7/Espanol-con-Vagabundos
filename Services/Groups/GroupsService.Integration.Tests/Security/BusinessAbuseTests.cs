@@ -31,10 +31,10 @@ public class BusinessAbuseTests : ApiTestBase
     {
         var inviter = TestUser.Student();
         var invitee = TestUser.Student();
-        var invite = await Post(inviter, "/enrollments/invite-partner", new { courseId = CourseId, inviteeUserId = invitee.Id });
+        var invite = await Post(inviter, "/enrollments/invite-partner", new { courseId = CourseId, inviteeEmail = invitee.Email });
         await AssertStatus(HttpStatusCode.Created, invite);
         var token = Factory.WithDb(db => db.PartnerInvitations.Single().Token);
-        var accepted = await Post(null, $"/invitations/{token}/accept");
+        var accepted = await Post(invitee, $"/invitations/{token}/accept");
         await AssertStatus(HttpStatusCode.OK, accepted);
         var pairId = (await Json(accepted)).GetProperty("groupId").GetGuid();
 
@@ -106,10 +106,10 @@ public class BusinessAbuseTests : ApiTestBase
         var inviter = TestUser.Student();
         var invitee = TestUser.Student();
         await AssertStatus(HttpStatusCode.Created,
-            await Post(inviter, "/enrollments/invite-partner", new { courseId = CourseId, inviteeUserId = invitee.Id }));
+            await Post(inviter, "/enrollments/invite-partner", new { courseId = CourseId, inviteeEmail = invitee.Email }));
 
         // Isti poziv ponovo dok prvi ceka - ne sme da napravi drugi upis za pozivaoca.
-        await Post(inviter, "/enrollments/invite-partner", new { courseId = CourseId, inviteeUserId = invitee.Id });
+        await Post(inviter, "/enrollments/invite-partner", new { courseId = CourseId, inviteeEmail = invitee.Email });
         Assert.Equal(1, Factory.WithDb(db => db.Enrollments.Count(e => e.UserId == inviter.Id)));
     }
 }
