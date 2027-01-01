@@ -46,6 +46,23 @@ public class PairFlowTests : ApiTestBase
             json.GetProperty("enrollmentId").GetGuid());
     }
 
+    // Oba partnera dobijaju akciju koju je video onaj ko je poslao poziv.
+    [IntegrationFact]
+    public async Task Both_partners_count_from_the_day_the_inviter_enrolled()
+    {
+        var (inviter, invitee) = (TestUser.Student(), TestUser.Student());
+        var (enrollmentId, _, token) = await Invite(inviter, invitee);
+        await Factory.ExecuteSqlAsync($"UPDATE enrollments SET created_at = now() - interval '5 days' WHERE id = '{enrollmentId}'");
+
+        await AssertStatus(HttpStatusCode.OK, await AcceptInvitation(invitee, token));
+
+        var ready = Factory.WithDb(db => db.OutboxMessages.Single(m => m.Type == "GroupBecameReady").Payload);
+        var times = System.Text.Json.JsonDocument.Parse(ready).RootElement.GetProperty("members").EnumerateArray()
+            .Select(m => m.GetProperty("enrolledAt").GetDateTime()).ToList();
+        Assert.Equal(2, times.Count);
+        Assert.All(times, t => Assert.Equal(DateTime.UtcNow.AddDays(-5), t, TimeSpan.FromMinutes(1)));
+    }
+
     // ---------- poziv ----------
 
     [IntegrationFact]

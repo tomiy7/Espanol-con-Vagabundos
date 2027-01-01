@@ -36,8 +36,10 @@ public sealed class MemberMovedConsumer(GroupEventHandlers handlers) : IIntegrat
     public Task HandleAsync(MemberMoved e, CancellationToken cancellationToken) =>
         handlers.Handle(new MoveMemberCommand(
             e.FromGroupId, e.ToGroupId, e.CourseId, e.FirstLessonAt, e.OccurredAt,
-            GroupsMembers.ToConfirmed(new GroupMemberInfo(e.EnrollmentId, e.UserId) { PaymentPlan = e.PaymentPlan })),
-            cancellationToken);
+            GroupsMembers.ToConfirmed(new GroupMemberInfo(e.EnrollmentId, e.UserId)
+            {
+                PaymentPlan = e.PaymentPlan, EnrolledAt = e.EnrolledAt
+            })), cancellationToken);
 }
 
 public sealed class PaymentPlanChosenConsumer(GroupEventHandlers handlers) : IIntegrationEventHandler<PaymentPlanChosen>
@@ -64,5 +66,6 @@ internal static class GroupsMembers
     // Nepoznata vrednost (stariji Groups bez izbora) znaci odjednom.
     public static ConfirmedMember ToConfirmed(GroupMemberInfo m) =>
         new(m.EnrollmentId, m.UserId,
-            Enum.TryParse<PlanKind>(m.PaymentPlan, ignoreCase: true, out var kind) && Enum.IsDefined(kind) ? kind : PlanKind.Full);
+            Enum.TryParse<PlanKind>(m.PaymentPlan, ignoreCase: true, out var kind) && Enum.IsDefined(kind) ? kind : PlanKind.Full,
+            m.EnrolledAt);
 }

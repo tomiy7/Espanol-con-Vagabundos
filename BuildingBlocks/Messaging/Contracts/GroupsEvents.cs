@@ -10,6 +10,10 @@
 public sealed record GroupMemberInfo(Guid EnrollmentId, Guid UserId)
 {
     public string PaymentPlan { get; init; } = "Full";
+
+    // Kad se ucenik upisao (u paru: kad se upisao onaj ko je poslao poziv). Po tome Payments bira
+    // akciju. Poruke nastale pre ove izmene ga nemaju.
+    public DateTime? EnrolledAt { get; init; }
 }
 
 // Termin u nedelji (npr. Monday 18:00).
@@ -88,7 +92,10 @@ public sealed record MemberJoinedConfirmedGroup(
 // FirstLessonAt: samo kad je nova grupa potvrdjena, inace null.
 public sealed record MemberMoved(
     Guid EnrollmentId, Guid UserId, Guid CourseId, Guid FromGroupId, Guid ToGroupId, string PaymentPlan,
-    DateTime? FirstLessonAt, IReadOnlyList<GroupSlotInfo> Slots) : IntegrationEvent;
+    DateTime? FirstLessonAt, IReadOnlyList<GroupSlotInfo> Slots) : IntegrationEvent
+{
+    public DateTime? EnrolledAt { get; init; } // vidi GroupMemberInfo
+}
 
 // Ucenik ili osoblje je izabralo nacin placanja (Full, Installments) dok grupa nije potvrdjena.
 // Bitno za ucenika premestenog iz potvrdjene grupe: on vec ima plan placanja u Payments-u.

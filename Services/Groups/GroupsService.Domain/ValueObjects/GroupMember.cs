@@ -12,6 +12,8 @@ public class GroupMember : Entity
 {
     public Guid EnrollmentId { get; private set; }
     public Guid UserId { get; private set; }
+
+    // Kad se ucenik upisao: premestanje ga ne menja, jer po njemu Payments bira akciju.
     public DateTime JoinedAt { get; private set; }
 
     // Kopija izbora placanja sa upisa (za dogadjaje grupe koje cita Payments).

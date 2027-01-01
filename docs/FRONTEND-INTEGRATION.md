@@ -280,8 +280,8 @@ Kurs uključuje e-knjigu.
 - **Cena na sajtu:** `GET /pricing/quote?courseId=&type=` (javno, adresa za Payments), `type`: `Individual` · `Pair` · `Group` · `Ebook`.
   Vraća `courseId, type, currency, listPrice, discount, total, promotion: { name, percent, endsAt } | null`. Kad cena nije uneta,
   `listPrice` i `total` su `null`. Precrtana cena je `listPrice`, a prikazuje se samo kad je `discount > 0`.
-- Popust se računa samo na serveru. Uplatnica za kurs koristi akciju koja važi **kad osoblje potvrdi grupu**, ne kad se učenik upiše:
-  uz cenu napisati da važi za grupe potvrđene do kraja akcije.
+- Popust se računa samo na serveru. Uplatnica za kurs koristi akciju koja je važila **kad se učenik upisao**, i kad se grupa potvrdi kasnije:
+  uz cenu napisati da važi za upis do kraja akcije. U paru se za oba partnera računa upis onoga ko je poslao poziv.
 - Neplaćena uplatnica za e-knjigu zadržava stari iznos; za novu cenu je poništiti pa zatražiti ponovo.
 
 | Ruta (osoblje) | Napomena |
@@ -547,7 +547,5 @@ Ništa iz tabele ispod još ne postoji i **nema rokova**. Oblik ruta može da se
 
 ### Čeka odluku ❓
 
-- Potvrda pravila za završetak kursa i zamrznute učenike (urađeno po predlogu, može da se promeni).
-- Pravila za akcije: popust po danu potvrde grupe (ne upisa), najveći popust bez sabiranja; e-knjiga posle prve plaćene rate.
 - Pristup lekcijama bez plaćene rate (sada uplata ne utiče na pristup).
 - Povraćaj novca: tekst u uslovima korišćenja čeka vlasnika.

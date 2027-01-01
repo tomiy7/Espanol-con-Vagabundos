@@ -1,6 +1,6 @@
 # Napredak na serveru, završetak kursa i zamrznuti učenici
 
-Celina 3 od 5. **Status: urađeno po ovlašćenju, odluke označene sa ❓ čekaju potvrdu.**
+Celina 3 od 5. **Status: urađeno, odluke potvrđene 2027-01-01.**
 
 ## Zašto
 Napredak se sada čuva samo u pregledaču: nestaje na drugom uređaju, a škola ne zna da li je kurs završen. Groups već ume da
@@ -9,11 +9,11 @@ primi poruku `CourseCompleted`, ali je niko ne šalje.
 ## Odluke
 | Pitanje | Odluka | Ako nije dobra |
 |---|---|---|
-| ❓ Kada je kurs završen | Sve sekcije svih objavljenih lekcija su označene **i** prošla je poslednja nedelja kursa (`duration_weeks`) | Menja se jedan uslov (`CourseProgress.IsCourseCompleted`) |
-| ❓ Kurs bez trajanja | Ne završava se sam, osoblje zatvara grupu kao i do sada | |
-| ❓ Zamrznut učenik | Vidi lekcije koje su mu već otvorene i može da ih označava; nove se ne otvaraju | Jedan uslov u `Enrollment.GrantsAccess` |
-| ❓ Grupa se završi dok je učenik zamrznut | Posle odmrzavanja nastavlja sam: lekcije se otvaraju istim tempom | Premeštanje u drugu grupu ostaje dogovor |
-| ❓ Istek zamrzavanja (30 dana) | Ništa automatski; osoblje vidi spisak zamrznutih sa oznakom isteka | |
+| Kada je kurs završen | Sve sekcije svih objavljenih lekcija su označene **i** prošla je poslednja nedelja kursa (`duration_weeks`) | Menja se jedan uslov (`CourseProgress.IsCourseCompleted`) |
+| Kurs bez trajanja | Ne završava se sam, osoblje zatvara grupu kao i do sada | |
+| Zamrznut učenik | Vidi lekcije koje su mu već otvorene i može da ih označava; nove se ne otvaraju | Jedan uslov u `Enrollment.GrantsAccess` |
+| Grupa se završi dok je učenik zamrznut | Posle odmrzavanja nastavlja sam: lekcije se otvaraju istim tempom | Premeštanje u drugu grupu ostaje dogovor |
+| Istek zamrzavanja (30 dana) | Ništa automatski; osoblje vidi spisak zamrznutih sa oznakom isteka | |
 
 Uslov „prošla poslednja nedelja“ postoji jer se sadržaj često dodaje usput: bez njega bi učenik koji pređe prve tri objavljene lekcije
 „završio“ kurs, a to se ne može vratiti i pokreće rok od 30 dana za pristup.

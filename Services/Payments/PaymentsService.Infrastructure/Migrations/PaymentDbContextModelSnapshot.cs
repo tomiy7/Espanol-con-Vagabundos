@@ -189,6 +189,10 @@ namespace PaymentsService.Infrastructure.Migrations
                         .HasColumnType("decimal(10,2)")
                         .HasColumnName("discount");
 
+                    b.Property<DateTime?>("EnrolledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("enrolled_at");
+
                     b.Property<Guid>("EnrollmentId")
                         .HasColumnType("uuid")
                         .HasColumnName("enrollment_id");

@@ -1,7 +1,7 @@
 # Akcije i preuzimanje e-knjige
 
 Celina 4 od 5 (upis → uplate → progres → **akcije i e-knjiga** → produkcijski paket).
-Odluke označene sa ❓ su podrazumevane i čekaju potvrdu.
+Sve odluke su potvrđene 2027-01-01.
 
 ## Cilj
 
@@ -22,17 +22,18 @@ Nije obuhvaćeno: paketi, kodovi za popust, popust za određenog učenika, izmen
 - Naziv, procenat (ceo broj, 1–90), početak, kraj, kurs (prazno = svi) i tip cene (prazno = svi):
   `Individual`, `Pair`, `Group`, `Ebook`.
 - Kraj nije uključen: akcija do 10. januara u 00:00 ne važi 10. januara.
-- Ako ih važi više, primenjuje se najveći popust. Ne sabiraju se. ❓
+- Ako ih važi više, primenjuje se najveći popust. Ne sabiraju se.
 - Cena se prvo zaokruži na ceo dinar, pa se izračuna popust, takođe u celim dinarima.
 - Akcija se ne menja, nego se prekine i unese nova. Izdate uplatnice ostaju iste. Unos i prekid idu u evidenciju (`audit`).
-- ❓ **Važi akcija iz trenutka kad je grupa potvrđena.** Ko se upiše tokom akcije, a grupa se potvrdi posle nje, plaća punu
-  cenu. Isto važi i u korist učenika: ako se grupa potvrdi tokom akcije, popust dobijaju svi članovi.
+- **Važi akcija iz trenutka upisa**, i kad se grupa potvrdi kasnije ili se akcija u međuvremenu prekine. Ko se upisao pre akcije
+  nema popust. U paru se za oba partnera računa upis onoga ko je poslao poziv. Premeštanje u drugu grupu ne menja vreme upisa.
+- Pamti se samo popust: redovna cena je ona koja važi kad se uplatnica izdaje, pa je ne treba menjati dok neko čeka potvrdu grupe.
 - Iznos je zaključan posle izdavanja: promena načina plaćanja, nova uplatnica i premeštanje ga ne menjaju.
 - Neplaćena uplatnica za e-knjigu zadržava svoj iznos. Učenik može da je poništi i zatraži novu.
 
 ## E-knjiga
 
-- Pravo ima ko je platio e-knjigu, ili ima plan za kurs koji nije otkazan i na kom je bar jedna rata plaćena. ❓
+- Pravo ima ko je platio e-knjigu, ili ima plan za kurs koji nije otkazan i na kom je bar jedna rata plaćena.
   Zato pravo ostaje i kad istekne pristup lekcijama (30 dana posle kursa). Osoblje uvek može.
 - Radi i za kurs koji je sklonjen iz ponude, jer je već plaćen.
 - Fajl ide kroz server. ID fajla i adresa u Directus-u se nikad ne vraćaju.

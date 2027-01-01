@@ -7,7 +7,7 @@ using PaymentsService.Domain.Plans;
 namespace PaymentsService.Application.Plans;
 
 // Clan potvrdjene grupe (iz dogadjaja Groups-a): upis, korisnik i izbor placanja.
-public sealed record ConfirmedMember(Guid EnrollmentId, Guid UserId, PlanKind Kind);
+public sealed record ConfirmedMember(Guid EnrollmentId, Guid UserId, PlanKind Kind, DateTime? EnrolledAt);
 
 public sealed record RegisterConfirmedMembersCommand(
     Guid GroupId, Guid CourseId, string GroupType, DateTime FirstLessonAt, DateTime OccurredAt,
@@ -56,7 +56,7 @@ public sealed class GroupEventHandlers
 
     // GroupConfirmed i MemberJoinedConfirmedGroup. Ponovljena poruka ne pravi drugi plan, a ni
     // clan koji vec ima aktivan plan (premesten iz druge potvrdjene grupe) ne dobija jos jedan.
-    // Plan nastaje u trenutku potvrde, i kad poruka zakasni: po njemu se bira akcija.
+    // Plan nastaje u trenutku potvrde, i kad poruka zakasni.
     // Izbor placanja postojeceg plana se ovde ne dira: Groups ne zna ako je menjan u Payments-u.
     public async Task Handle(RegisterConfirmedMembersCommand command, CancellationToken cancellationToken)
     {
@@ -71,7 +71,7 @@ public sealed class GroupEventHandlers
 
             await _plans.AddAsync(PaymentPlan.Create(
                 member.EnrollmentId, command.GroupId, member.UserId, command.CourseId,
-                command.GroupType, member.Kind, UtcDates.AsUtc(command.OccurredAt)));
+                command.GroupType, member.Kind, UtcDates.AsUtc(command.OccurredAt), EnrolledAt(member)));
             created++;
         }
 
@@ -107,7 +107,7 @@ public sealed class GroupEventHandlers
             if (plans.Count == 0 && command.FirstLessonAt is not null)
                 await _plans.AddAsync(PaymentPlan.Create(
                     command.Member.EnrollmentId, command.ToGroupId, command.Member.UserId, command.CourseId,
-                    OpenGroupType, command.Member.Kind, UtcDates.AsUtc(command.OccurredAt)));
+                    OpenGroupType, command.Member.Kind, UtcDates.AsUtc(command.OccurredAt), EnrolledAt(command.Member)));
         }
         else if (plan.GroupId == command.FromGroupId || plan.GroupId == command.ToGroupId)
         {
@@ -126,6 +126,9 @@ public sealed class GroupEventHandlers
         await _plans.SaveChangesAsync();
         _issuer.Notify();
     }
+
+    private static DateTime? EnrolledAt(ConfirmedMember member) =>
+        member.EnrolledAt is { } at ? UtcDates.AsUtc(at) : null;
 
     // Clan se premesta samo izmedju otvorenih grupa (Groups: tip Group).
     private const string OpenGroupType = "Group";

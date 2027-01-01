@@ -52,8 +52,10 @@ public class AcceptInvitationHandler
 
         var group = Group.CreatePair(inviterEnrollment.CourseId);
 
-        group.AddMember(inviterEnrollment.Id, inviterEnrollment.UserId, inviterEnrollment.PaymentPlan);
-        group.AddMember(inviteeEnrollment.Id, inviteeEnrollment.UserId, inviteeEnrollment.PaymentPlan);
+        // Oba partnera dobijaju akciju koja je vazila kad se upisao onaj ko je poslao poziv.
+        var enrolledAt = inviterEnrollment.CreatedAt;
+        group.AddMember(inviterEnrollment.Id, inviterEnrollment.UserId, inviterEnrollment.PaymentPlan, enrolledAt);
+        group.AddMember(inviteeEnrollment.Id, inviteeEnrollment.UserId, inviteeEnrollment.PaymentPlan, enrolledAt);
 
         inviterEnrollment.AssignToGroup(group.Id);
         inviteeEnrollment.AssignToGroup(group.Id);

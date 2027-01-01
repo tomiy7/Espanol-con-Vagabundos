@@ -89,8 +89,8 @@ public sealed class IssueAwaitingPlansHandler
 
             try
             {
-                // Akcija iz trenutka kad je grupa potvrdjena: kasnjenje cene ne oduzima popust.
-                var final = DiscountedPrice.Calculate(price!.Value, plan.CourseId, type, promotions, plan.CreatedAt);
+                // Akcija iz trenutka upisa: kasna potvrda grupe ili kasna cena ne oduzimaju popust.
+                var final = DiscountedPrice.Calculate(price!.Value, plan.CourseId, type, promotions, plan.PromotionAt);
                 foreach (var payment in plan.Issue(final.ListPrice, coursePrices!.Currency, schedule!.FirstLessonAt, _rules,
                              DateTime.UtcNow, final.Discount))
                     await _payments.AddAsync(payment);

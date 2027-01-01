@@ -37,13 +37,21 @@ public class PaymentPlan : AggregateRoot
     public string? ReviewResolution { get; private set; }
 
     public DateTime CreatedAt { get; private set; }
+
+    // Kad se ucenik upisao na kurs; nepoznato za planove nastale pre ovog polja.
+    public DateTime? EnrolledAt { get; private set; }
+
+    // Trenutak po kom se bira akcija.
+    public DateTime PromotionAt => EnrolledAt ?? CreatedAt;
+
     public DateTime? IssuedAt { get; private set; }
     public DateTime? CancelledAt { get; private set; }
 
     private PaymentPlan() { }
 
     public static PaymentPlan Create(
-        Guid enrollmentId, Guid groupId, Guid userId, Guid courseId, string enrollmentType, PlanKind kind, DateTime now)
+        Guid enrollmentId, Guid groupId, Guid userId, Guid courseId, string enrollmentType, PlanKind kind, DateTime now,
+        DateTime? enrolledAt = null)
     {
         if (enrollmentId == Guid.Empty || groupId == Guid.Empty || userId == Guid.Empty || courseId == Guid.Empty)
             throw new PaymentsDomainException("Enrollment, group, user and course are required.");
@@ -64,7 +72,8 @@ public class PaymentPlan : AggregateRoot
             EnrollmentType = enrollmentType,
             Kind = kind,
             Status = PlanStatus.AwaitingPrice,
-            CreatedAt = now
+            CreatedAt = now,
+            EnrolledAt = enrolledAt
         };
     }
 

@@ -127,7 +127,29 @@ public class PromotionTests(PaymentsFactory factory) : PaymentsTestBase(factory)
         Assert.Equal(4000, Plans().Single(p => p.UserId == member.UserId).Total);
     }
 
-    // Payments nije radio u trenutku potvrde: racuna se kad je grupa potvrdjena, ne kad je poruka stigla.
+    // Ucenik placa po akciji koju je video kad se upisao, kad god da je grupa potvrdjena.
+    [IntegrationTheory]
+    [InlineData(-60, true, 4000)] // upis tokom akcije, a potvrda posle nje
+    [InlineData(-240, false, 8000)] // upis pre akcije, a potvrda tokom nje
+    public async Task Promotion_follows_the_day_of_enrollment(int enrolledMinutes, bool endedBeforeConfirmation, decimal total)
+    {
+        var now = DateTime.UtcNow;
+        var course = Factory.Pricing.AddCourse();
+        var promotion = await Promote(50, startsAt: now.AddHours(-3));
+        if (endedBeforeConfirmation)
+            await AssertStatus(HttpStatusCode.NoContent, await Post(Staff, $"/payments/promotions/{promotion}/end"));
+
+        var member = Member() with { EnrolledAt = now.AddMinutes(enrolledMinutes) };
+        var moved = Member() with { EnrolledAt = member.EnrolledAt }; // plan nastaje tek premestanjem u potvrdjenu grupu
+        var group = Confirmed(course, "Group", FirstLesson, member);
+        await Publish(group, new MemberMoved(moved.EnrollmentId, moved.UserId, course, Guid.NewGuid(), group.GroupId, "Full", FirstLesson, [])
+            { EnrolledAt = moved.EnrolledAt });
+
+        await Eventually(() => Plans().Count(p => p.CourseId == course && p.Status == PlanStatus.Issued) == 2, "plans are issued");
+        Assert.All(Plans().Where(p => p.CourseId == course), p => Assert.Equal(total, p.Total));
+    }
+
+    // Poruka bez vremena upisa (starija verzija Groups-a) racuna se po trenutku potvrde, ne kad je stigla.
     [IntegrationTheory]
     [InlineData(-60, 4000)] // potvrdjena tokom akcije
     [InlineData(-240, 8000)] // potvrdjena pre akcije
