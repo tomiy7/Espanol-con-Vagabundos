@@ -547,5 +547,5 @@ Ništa iz tabele ispod još ne postoji i **nema rokova**. Oblik ruta može da se
 
 ### Čeka odluku ❓
 
-- Pristup lekcijama bez plaćene rate (sada uplata ne utiče na pristup).
+- Šta raditi kad učenik dugo ne plaća. Za sada uplata ne utiče na pristup lekcijama (odlučeno 2027-01-01).
 - Povraćaj novca: tekst u uslovima korišćenja čeka vlasnika.
